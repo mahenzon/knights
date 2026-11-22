@@ -142,20 +142,6 @@ impl Game {
         self.frame.gate_unit = self.gate_unit;
         self.frame.captured = true;
     }
-    pub(super) fn frame_ptr(&mut self) -> *const f32 {
-        self.draw_ptr();
-        if self.frame.captured {
-            self.draw[HEADER..HEADER + ACTOR_FLOATS].copy_from_slice(&self.frame.actors);
-            self.draw[15] = self.frame.gate_unit as f32;
-            self.draw[GATE_FRAME_START..].copy_from_slice(&self.frame.gate_actor);
-        }
-        for (i, d) in self.devices.iter().enumerate() {
-            let p = HEADER + ACTOR_FLOATS + i * DEVICE_STRIDE;
-            self.draw[p + 9] = d.draw_animation;
-            self.draw[p + 10] = (d.animating as u32 | (d.draw_timer as u32) << 1) as f32;
-        }
-        self.draw.as_ptr()
-    }
 }
 
 #[cfg(test)]

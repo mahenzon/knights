@@ -16,10 +16,15 @@ function deferred() {
   });
   return { promise, resolve };
 }
-function launch(installed, waitingUpdate = false) {
+function launch(
+  installed,
+  waitingUpdate = false,
+  { fontHeaders, mediaType = 'application/wasm', stream = false, wasmOk = true } = {},
+) {
   const cache = deferred(),
     images = deferred(),
     panels = [],
+    processing = [],
     elements = new Map();
   let menus = 0,
     downloads = 0,
@@ -27,6 +32,7 @@ function launch(installed, waitingUpdate = false) {
     updates = 0,
     requestedImages = [];
   if (waitingUpdate) elements.set('#update', { hidden: false, onclick: () => updates++ });
+  const wasmModule = { instance: { exports: { fix_ballista_gate() {} } } };
   const context = vm.createContext({
     URLSearchParams,
     location: { search: '', reload() {} },
@@ -38,14 +44,30 @@ function launch(installed, waitingUpdate = false) {
     helpAssets,
     navigator: { standalone: installed },
     window: { matchMedia: () => ({ matches: false }) },
-    fetch: async () => ({
-      ok: true,
-      json: async () => ({ art: {} }),
-      arrayBuffer: async () => new ArrayBuffer(0),
-      text: async () => '',
-    }),
+    async fetch(path) {
+      if (path.endsWith('.fnt')) await fontHeaders;
+      return {
+        ok: !path.endsWith('.wasm') || wasmOk,
+        headers: new Headers({ 'Content-Type': mediaType }),
+        json: async () => {
+          processing.push('json');
+          return { art: {} };
+        },
+        arrayBuffer: async () => new ArrayBuffer(0),
+        text: async () => '',
+      };
+    },
     WebAssembly: {
-      instantiate: async () => ({ instance: { exports: { fix_ballista_gate() {} } } }),
+      async instantiate() {
+        processing.push('buffer');
+        return wasmModule;
+      },
+      instantiateStreaming: stream
+        ? async () => {
+            processing.push('stream');
+            return wasmModule;
+          }
+        : undefined,
     },
     ImageLoader: class {},
     assets: new Map(),
@@ -85,6 +107,7 @@ function launch(installed, waitingUpdate = false) {
     images,
     panels,
     elements,
+    processing,
     done,
     menus: () => menus,
     downloads: () => downloads,
@@ -138,6 +161,31 @@ for (const installed of [false, true]) {
   await flush();
   assert.equal(app.warmed(), 1);
 }
+const fontHeaders = deferred();
+const streaming = launch(false, false, { fontHeaders: fontHeaders.promise, stream: true });
+await flush();
+assert.deepEqual(
+  streaming.processing,
+  ['json', 'stream'],
+  'Font headers must not block Wasm or JSON',
+);
+assert.equal(streaming.menus(), 0);
+fontHeaders.resolve();
+streaming.images.resolve();
+await streaming.done;
+assert.equal(streaming.menus(), 1);
+
+const genericMime = launch(false, false, { mediaType: 'application/octet-stream', stream: true });
+genericMime.images.resolve();
+await genericMime.done;
+assert.deepEqual(genericMime.processing, ['json', 'buffer']);
+assert.equal(genericMime.menus(), 1);
+
+const failedWasm = launch(false, false, { stream: true, wasmOk: false });
+await failedWasm.done;
+assert.deepEqual(failedWasm.processing, ['json']);
+assert.equal(failedWasm.panels.at(-1)[0], 'Could not load the game');
+
 const failed = launch(true);
 await flush();
 failed.cache.resolve(false);
@@ -158,5 +206,5 @@ assert.ok(
 update[1]();
 assert.equal(obsolete.updates(), 1);
 console.log(
-  'Startup: early offline caching, installed readiness gate/progress/retry, map-before-menu and deferred sound warmup pass.',
+  'Startup: independent downloads, Wasm streaming/fallback, installed readiness, map-before-menu and deferred sound warmup pass.',
 );

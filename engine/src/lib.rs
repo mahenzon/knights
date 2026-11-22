@@ -979,6 +979,18 @@ impl Game {
         self.devices[slot].pressed = hover;
     }
     fn draw_ptr(&mut self) -> *const f32 {
+        self.write_draw(false)
+    }
+    fn frame_ptr(&mut self) -> *const f32 {
+        self.write_draw(true)
+    }
+    fn write_draw(&mut self, presentation: bool) -> *const f32 {
+        let captured = presentation && self.frame.captured;
+        let gate_unit = if captured {
+            self.frame.gate_unit
+        } else {
+            self.gate_unit
+        };
         let active = self.active() as f32;
         self.draw[..HEADER].copy_from_slice(&[
             self.time,
@@ -996,20 +1008,27 @@ impl Game {
             self.hook_time,
             self.gate_open,
             self.gate_time,
-            self.gate_unit as f32,
+            gate_unit as f32,
             self.hook_unit as f32,
             PROJECTILES as f32,
             DEVICES as f32,
             MISSILES as f32,
         ]);
-        write_actors(
-            &self.units,
-            &self.projectiles,
-            &mut self.draw[HEADER..HEADER + ACTOR_FLOATS],
-        );
-        let device_start = HEADER + CAPACITY * STRIDE + PROJECTILES * PROJECTILE_STRIDE;
+        let device_start = HEADER + ACTOR_FLOATS;
+        let actors = &mut self.draw[HEADER..device_start];
+        if captured {
+            actors.copy_from_slice(&self.frame.actors);
+        } else {
+            write_actors(&self.units, &self.projectiles, actors);
+        }
         for (i, d) in self.devices.iter().enumerate() {
             let p = device_start + i * DEVICE_STRIDE;
+            let animation = if presentation {
+                d.draw_animation
+            } else {
+                d.animation
+            };
+            let flags = d.animating as u32 | ((presentation && d.draw_timer) as u32) << 1;
             self.draw[p..p + DEVICE_STRIDE].copy_from_slice(&[
                 if d.active { d.kind as f32 + 1. } else { 0. },
                 d.x,
@@ -1020,8 +1039,8 @@ impl Game {
                 d.angle,
                 d.pressed as u32 as f32,
                 d.recoil as f32,
-                d.animation,
-                d.animating as u32 as f32,
+                animation,
+                flags as f32,
             ]);
         }
         let missile_start = device_start + DEVICES * DEVICE_STRIDE;
@@ -1091,12 +1110,13 @@ impl Game {
         {
             *out = id as f32;
         }
-        self.draw[GATE_FRAME_START..].fill(0.);
-        if self.gate_unit >= 0 {
-            write_unit(
-                &self.units[self.gate_unit as usize],
-                &mut self.draw[GATE_FRAME_START..],
-            );
+        let gate_actor = &mut self.draw[GATE_FRAME_START..];
+        if captured {
+            gate_actor.copy_from_slice(&self.frame.gate_actor);
+        } else if gate_unit >= 0 {
+            write_unit(&self.units[gate_unit as usize], gate_actor);
+        } else {
+            gate_actor.fill(0.);
         }
         self.draw.as_ptr()
     }

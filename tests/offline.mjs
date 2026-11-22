@@ -68,6 +68,9 @@ let unavailable = true,
   rollover = false;
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const caches = {
+  async match(url, { cacheName }) {
+    return stores.get(cacheName)?.get(url)?.clone();
+  },
   async open(key) {
     if (!stores.has(key)) stores.set(key, new Map());
     const entries = stores.get(key);
@@ -232,6 +235,35 @@ listeners.fetch({
   },
 });
 assert.equal(await (await offlinePage).text(), `download:${scope}index.html`);
+
+const changedPath = `${scope}game.mjs`,
+  missingPath = `${scope}assets/music.mp3`,
+  priorKey = `${prefix}previous`,
+  nestedKey = `${prefix}nested/:old`,
+  prior = new Map(
+    files
+      .map((name) => `${scope}${name}`)
+      .filter((url) => url !== missingPath)
+      .map((url) => [
+        url,
+        new Response(url === changedPath ? 'previous release' : `download:${url}`),
+      ]),
+  );
+stores.delete(`${prefix}new`);
+stores.set(nestedKey, new Map([[missingPath, new Response(`download:${missingPath}`)]]));
+stores.set(priorKey, prior);
+requests.length = 0;
+await dispatch('install');
+assert.deepEqual(
+  requests.sort(),
+  [changedPath, missingPath].sort(),
+  'updates download only files without a matching hash in the same scope',
+);
+assert.equal(stores.get(`${prefix}new`).size, files.length, 'reused files populate the new cache');
+assert.equal(await prior.get(changedPath).clone().text(), 'previous release');
+await dispatch('activate');
+assert.ok(stores.has(nestedKey), 'activation preserves a nested scope that starts with a colon');
+
 const manifest = JSON.parse(fs.readFileSync('build/web/manifest.webmanifest'));
 assert.equal(manifest.display, 'fullscreen', 'Installed game requests hidden system bars');
 const builtWorker = fs.readFileSync('build/web/sw.js', 'utf8'),
@@ -259,5 +291,5 @@ assert.ok(
   fs.readFileSync('build/web/index.html', 'utf8').includes('href="./apple-touch-icon.png"'),
 );
 console.log(
-  'Offline: interrupted and mixed releases reject, cached files are verified, retry reuses valid files, subpath launch works.',
+  'Offline: interrupted and mixed releases reject, updates and retries reuse verified files, subpath launch works.',
 );

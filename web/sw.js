@@ -3,9 +3,13 @@ const PREFIX = `knights-web:${self.registration.scope}:`;
 const CACHE = `${PREFIX}${VERSION}`;
 const paths = FILES.map((path) => new URL(path, self.registration.scope).href);
 let population;
+function isPreviousCache(key) {
+  return key !== CACHE && key.slice(0, key.lastIndexOf(':') + 1) === PREFIX;
+}
 function ensureFiles() {
   population ??= (async () => {
     const cache = await caches.open(CACHE);
+    const previousCache = (await caches.keys()).find(isPreviousCache);
     let cursor = 0,
       completed = 0;
     await broadcast({ type: 'offline-progress', completed, total: paths.length });
@@ -18,10 +22,17 @@ function ensureFiles() {
             cached = await cache.match(url);
           if (!cached || !(await matchesHash(cached, hash))) {
             if (cached) await cache.delete(url);
-            const response = await fetch(url, { cache: 'reload' });
-            if (!response.ok) throw Error('Offline download failed');
-            if (!(await matchesHash(response, hash))) throw Error('Offline file version mismatch');
-            await cache.put(url, response);
+            const reusable =
+              previousCache && (await caches.match(url, { cacheName: previousCache }));
+            if (reusable?.ok && (await matchesHash(reusable, hash))) {
+              await cache.put(url, reusable);
+            } else {
+              const response = await fetch(url, { cache: 'reload' });
+              if (!response.ok) throw Error('Offline download failed');
+              if (!(await matchesHash(response, hash)))
+                throw Error('Offline file version mismatch');
+              await cache.put(url, response);
+            }
           }
           await broadcast({
             type: 'offline-progress',
@@ -54,8 +65,7 @@ self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
       // A second installation under another directory owns its own offline files.
-      for (const key of await caches.keys())
-        if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
+      for (const key of await caches.keys()) if (isPreviousCache(key)) await caches.delete(key);
       await self.clients.claim();
       await broadcast({ type: 'offline-ready' });
     })(),

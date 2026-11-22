@@ -2224,16 +2224,22 @@ window.addEventListener('online', () => {
 async function boot() {
   prepareAudio('menu');
   try {
-    const [response, wasm, fontResponse] = await Promise.all([
-      fetch('./game-data.json'),
-      fetch('./knights_core.wasm'),
-      fetch('./assets/font_interface.fnt'),
-    ]);
-    if (!response.ok || !wasm.ok || !fontResponse.ok) throw Error('Game download failed');
+    const fetchFile = async (path) => {
+      const response = await fetch(path);
+      if (!response.ok) throw Error(`Could not download ${path}`);
+      return response;
+    };
     const [game, engine, font] = await Promise.all([
-      response.json(),
-      wasm.arrayBuffer().then((b) => WebAssembly.instantiate(b)),
-      fontResponse.text(),
+      fetchFile('./game-data.json').then((response) => response.json()),
+      fetchFile('./knights_core.wasm').then(async (response) => {
+        if (
+          typeof WebAssembly.instantiateStreaming === 'function' &&
+          response.headers.get('Content-Type') === 'application/wasm'
+        )
+          return WebAssembly.instantiateStreaming(response);
+        return WebAssembly.instantiate(await response.arrayBuffer());
+      }),
+      fetchFile('./assets/font_interface.fnt').then((response) => response.text()),
     ]);
     data = game;
     core = engine.instance.exports;
