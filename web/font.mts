@@ -17,29 +17,49 @@ export function fontLayout(
   size = 1,
   align = 'left',
 ) {
+  // The original font indexes a NUL-terminated byte string, including UTF-8 player names.
+  const end = value.indexOf('\0');
+  if (end !== -1) value = value.slice(0, end);
+  if (/\P{ASCII}/u.test(value)) {
+    value = Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join(
+      '',
+    );
+  }
   const draws: { glyph: Glyph; x: number; y: number }[] = [];
   const f = Math.fround,
-    height = Math.max(...[...glyphs.values()].map((g) => g.h)),
     lines = value.split('\n'),
-    widths = lines.map((line) =>
-      [...line].reduce((sum, ch) => sum + ((glyphs.get(ch) ?? glyphs.get('?'))?.w ?? 16) - 16, 0),
-    );
+    space = glyphs.get(' ');
   size = f(size);
-  for (const [index, line] of lines.entries()) {
+  let lineStep = 0;
+  if (lines.length > 1) {
+    let height = 0;
+    for (const g of glyphs.values()) height = Math.max(height, g.h);
+    lineStep = Math.trunc(f(height * size));
+  }
+  const offsets: number[] = [];
+  if (align === 'center' || align === 'right') {
     // Native alignment measures the widest remaining line, including following lines.
-    const width = f(Math.max(...widths.slice(index)) * size);
-    let cursor = f(
-      x - (align === 'center' ? Math.trunc(width / 2) : align === 'right' ? width : 0),
-    );
-    for (const ch of line) {
-      const g = glyphs.get(ch) ?? glyphs.get(' ');
+    const fallbackWidth = glyphs.get('?')?.w ?? 16;
+    let widest = 0;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      let width = 0;
+      for (const ch of lines[i]) width += (glyphs.get(ch)?.w ?? fallbackWidth) - 16;
+      widest = Math.max(widest, width);
+      const scaled = f(widest * size);
+      offsets[i] = align === 'center' ? Math.trunc(scaled / 2) : scaled;
+    }
+  }
+  for (let i = 0; i < lines.length; i++) {
+    let cursor = f(x - (offsets[i] ?? 0));
+    for (const ch of lines[i]) {
+      const g = glyphs.get(ch) ?? space;
       if (!g) continue;
-      if (g === glyphs.get(' ')) cursor = f(cursor + 5);
+      if (g === space) cursor = f(cursor + 5);
       draws.push({ glyph: g, x: cursor, y });
       // Application initialization sets tracking to -16 for all three font aliases.
       cursor = f(cursor + f((g.w - 16) * size));
     }
-    y = f(y + Math.trunc(f(height * size)));
+    y = f(y + lineStep);
   }
   return draws;
 }

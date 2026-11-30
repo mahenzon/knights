@@ -124,6 +124,21 @@ for (const [index, mode] of campaign.modes.entries()) {
   assert.equal(savedMode(stored.get(key(mode))), mode);
 }
 assert.equal(stored.size, 3, 'All modes retain independent checkpoints');
+// Older Options saves could record Hard in the run while the live battle still scored as Medium.
+const oldDifficulty = JSON.parse(snapshots.get('campaign'));
+oldDifficulty.run.difficulty = 'hard';
+stored.set(key('campaign'), JSON.stringify(oldDifficulty));
+await call("resumeSaved('campaign')");
+assert.equal(context.screen, 'paused');
+const repaired = core.save_ptr(),
+  expectedBattle = Buffer.from(oldDifficulty.state, 'base64');
+expectedBattle.writeFloatLE(2, (2 + 11) * 4);
+assert.deepEqual(
+  Buffer.from(core.memory.buffer, repaired, core.save_len()),
+  expectedBattle,
+  'Resume synchronizes kill scoring while preserving current HP, enemies and timers',
+);
+stored.set(key('campaign'), snapshots.get('campaign'));
 for (const mode of campaign.modes) {
   context.screen = 'play';
   await call(`chooseMode('${mode}')`);

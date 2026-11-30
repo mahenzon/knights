@@ -245,10 +245,12 @@ for (const writable of [false, true]) {
 const options = fixture();
 const stored = new Map();
 const media = { paused: false, volume: 0 };
+const difficultyWrites = [];
 Object.assign(options.context, {
   settings: { sound: true, muted: false, volume: 0.35, reverse: false },
   currentDifficulty: 'normal',
   optionDifficulties,
+  core: { configure: (...args) => difficultyWrites.push(args) },
   optionReturnToGame: true,
   run: { mode: 'endless', phase: 'battle', difficulty: 'normal', mirror: false },
   screen: 'options',
@@ -272,6 +274,7 @@ vm.runInContext(
   options.context,
 );
 assert.equal(options.context.run.difficulty, 'hard');
+assert.deepEqual(difficultyWrites, [[11, 2]], 'Current battle uses Hard scoring immediately');
 assert.equal(options.context.run.mirror, true);
 assert.equal(stored.get('run').difficulty, 'hard', 'a paused Options edit remains recoverable');
 assert.equal(media.volume, 0.8);
@@ -288,6 +291,7 @@ assert.equal(
   true,
   'Mute Music can release an older global-mute preference',
 );
+assert.deepEqual(difficultyWrites.at(-1), [11, 1], 'Returning to Medium restores its multiplier');
 console.log(
   'Menu lifecycle: Done/Back clicks survive transitions; defeat is not resumable; Done retires save.',
 );

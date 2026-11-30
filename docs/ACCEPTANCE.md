@@ -121,8 +121,10 @@ these production paths. Background output still stops fully.
 
 Audio effects currently download concurrently as individual files; artwork is
 already packed. Bundling audio downloads is explicitly deferred until the
-original-experience fidelity gate, as requested. The offline allowlist retains
-all effects and music regardless of download grouping.
+original-experience fidelity gate, as requested. The offline installer caches
+the 49 effects registered by `LoadAllSounds` and the two tracks selected by
+`SwitchSoundtrack`. All recovered audio files are available at their original
+web paths. Skipping nine WAVs and two MP3s saves 3,057,434 bytes per fresh install.
 
 Faithful HD remains unstarted. It must remain optional and off by default when
 the original-experience acceptance gate is met.

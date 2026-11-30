@@ -13,6 +13,24 @@ from fresh checkouts; old commit IDs refer to the history before cleanup.
 Past test counts and release receipts do not validate a later checkout. See
 [development](DEVELOPMENT.md#optional-native-replay-checks) for current commands.
 
+## Reference comparison — 30 November 2026
+
+REA inventoried the supplied Knights Onrush IPA. Its `Payload/Knights.app/Knights`
+matches the ARMv6 executable used for the probes byte for byte (SHA-256
+`a4c5b8a013d79b55532e038674fbe752fdb98877cf54e5106251ae4e6d9330e1`).
+Local archive evidence `ev_61906a049941be992fbe9f513dd49a8952d25cb60c15f1b459a8f98340f07407`
+is saved in `artifacts/rea-2026-11-30-reference.json`.
+
+| Area | Original ARM observation | Browser regression or measurement |
+| --- | --- | --- |
+| Column checkpoints | Six successive slams leave the Column active at every upgrade tier. The counter increments in the Column impact branch of `0x2c4e4`. | Saving after the fifth impact used to produce an unreadable checkpoint. The Rust regression re-grabs and releases all three tiers, restores after six slams and compares the following tick. |
+| Kill scoring | Changing difficulty in paused Options changes the next award from `KillCreep` at `0x19a08`. A base award of 25 gives 25, 50 or 100. | Options updates the live multiplier. Resuming an affected v3 battle takes the multiplier from the saved run. Matching Wasm inputs produced 98, 196 and 392 points for the same two kills. |
+| Bitmap text | The score-name handler at `0x5070` supplies UTF-8 bytes to the font renderer at `0x850c`. Captured positions cover accented text, an emoji and an embedded NUL. | The renderer preserves the byte-wise spacing. Skipping atlas-height scans on single lines and width scans for left alignment reduced median JS layout time for 57 score-screen labels from 33.52 to 8.13 μs in nine Node 24 trials. Device frame rate remains unmeasured in this pass. |
+| Offline audio | Scanning all 900 slots after sound initialization yielded 49 distinct effects. The soundtrack dispatcher selects tracks 02 and 03. | The install skips 11 unused audio files (3,057,434 bytes). A fresh muted desktop Chrome profile cached 105 entries, reloaded with the server stopped, served a two-byte soundtrack range and opened an Endless Siege battle. |
+
+`npm run check` passed 75 Rust tests, 54 Node/Wasm suites and 11 Python tests.
+All 22 optional native replay suites passed, including 528 combined world-rendering scenes.
+
 ## Original quirks register and optional gate correction — 17 October 2026
 
 - Added [ORIGINAL-QUIRKS.md](ORIGINAL-QUIRKS.md):25 sourced entries across confirmed defects, input, combat, presentation and progression. Separates original behavior, existing browser adaptations and unresolved remake/device reports. Documents native freeze-radius error, repeated corpse rewards, strict-below-zero deaths, paid equipment replacement, pause/banner quirks, original soundtrack/mute defect, share fallback and more. It is a living register, not an exhaustive original-bug audit.

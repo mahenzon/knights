@@ -78,6 +78,7 @@ import {
 } from './map.mjs';
 import {
   createRun,
+  difficulties,
   random,
   prepareDay,
   dayCount,
@@ -1186,6 +1187,8 @@ async function resumeSaved(mode) {
       save();
       return;
     }
+    // Older v3 Options saves updated the run's difficulty but left the battle multiplier stale.
+    if (saved.version === 3) core.configure(11, difficulties.indexOf(run.difficulty));
     screen = 'paused';
     pauseButton.hidden = true;
     menu.hidden = true;
@@ -1248,6 +1251,7 @@ function updateOptions(next) {
   currentDifficulty = settings.difficulty;
   if (optionReturnToGame && run) {
     run.difficulty = currentDifficulty;
+    core.configure(11, next.difficulty);
     run.mirror = settings.reverse;
   }
   storageSet(SETTINGS_KEY, JSON.stringify(settings));

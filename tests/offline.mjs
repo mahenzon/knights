@@ -272,6 +272,24 @@ const builtWorker = fs.readFileSync('build/web/sw.js', 'utf8'),
 assert.deepEqual(Object.keys(hashes), packed, 'every offline file has an expected digest');
 for (const name of packed)
   assert.equal(hashes[name], sha256(fs.readFileSync(`build/web/${name}`)), name);
+const { sounds } = JSON.parse(fs.readFileSync('build/web/game-data.json'));
+const { cases } = JSON.parse(fs.readFileSync('tests/fixtures/music-transitions.json'));
+const playableAudio = new Set([
+  ...[...sounds.creeps, ...Object.values(sounds.other)].flat().filter(Boolean),
+  ...cases
+    .filter((entry) => entry.request === 0 || entry.request === 1)
+    .map((entry) => entry.state.file),
+]);
+assert.deepEqual(
+  packed.filter((path) => /\.(wav|mp3)$/.test(path)).sort(),
+  [...playableAudio].map((name) => `assets/${name}`).sort(),
+  'offline installs download exactly the registered effects and selected tracks',
+);
+for (const name of fs.readdirSync('dist/assets').filter((name) => /\.(wav|mp3)$/.test(name)))
+  assert.deepEqual(
+    fs.readFileSync(`build/web/assets/${name}`),
+    fs.readFileSync(`dist/assets/${name}`),
+  );
 for (const icon of [
   ...manifest.icons,
   { src: './apple-touch-icon.png', sizes: '180x180', type: 'image/png' },

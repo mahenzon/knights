@@ -29,7 +29,7 @@ Want a different challenge? Try **Endless Siege** or **Madness** from the Play m
 
 Installation is optional—you can play in a browser tab.
 
-1. Open the game while connected to the internet and wait for **Ready offline**. The full download is about **23 MB**.
+1. Open the game while connected to the internet and wait for **Ready offline**. The offline download is about **21 MB**.
 2. Add the game to your device:
    - **Android:** in Chrome's menu, choose **Install** or **Add to Home screen**.
    - **iPhone or iPad:** in Safari, choose **Share → Add to Home Screen**. Leave **Open as Web App** enabled if offered.

@@ -160,6 +160,12 @@ impl Projectile {
         p.valid().then_some(p)
     }
     pub fn valid(&self) -> bool {
+        // A finished Column can still be grabbed and slammed once per unheld tick.
+        let max_counter = if self.kind == 1 && self.finished {
+            (self.lifetime / DT).ceil() as i32
+        } else {
+            4
+        };
         [
             self.age,
             self.lifetime,
@@ -190,7 +196,7 @@ impl Projectile {
                     && self.charge >= 0.
                     && self.charge <= 0.8
                     && self.travel_charge >= 0.
-                    && (0..=4).contains(&self.counter)
+                    && (0..=max_counter).contains(&self.counter)
                     && (!self.held || matches!(self.kind, 0..=2 | 4))))
     }
 }

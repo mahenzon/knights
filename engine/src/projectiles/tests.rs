@@ -144,6 +144,39 @@ fn column_retires_after_native_two_three_four_impacts() {
     }
 }
 #[test]
+fn regrabbing_a_rebounding_column_keeps_the_checkpoint_loadable() {
+    for tier in 0..3 {
+        let mut g = game();
+        g.equip(3, 4, tier, 405., 38.);
+        g.devices[3].elapsed = 31.;
+        assert!(g.pickup(438., 51.));
+        g.release();
+        g.step();
+        for impact in 1..=6 {
+            let press_y = if impact == 1 { 10. } else { 160. };
+            assert!(g.pickup(200., press_y));
+            g.drag(200., 300.);
+            for _ in 0..5 {
+                g.step();
+            }
+            g.release();
+            g.step();
+            let column = g.projectiles[0];
+            assert!(column.active);
+            assert_eq!(column.counter, impact);
+            assert_eq!(column.finished, impact > tier as i32 + 1);
+            assert_eq!(column.y, 162.);
+        }
+        g.save();
+        let mut restored = game();
+        assert!(restored.load(&g.snapshot));
+        assert_eq!(restored.projectiles[0], g.projectiles[0]);
+        g.step();
+        restored.step();
+        assert_eq!(restored.projectiles[0], g.projectiles[0]);
+    }
+}
+#[test]
 fn purchased_pool_exhaustion_and_held_save_are_safe() {
     let mut g = game();
     for i in 0..PROJECTILES {

@@ -42,15 +42,24 @@ def build():
             continue
         shutil.copy2(source,OUT/destination)
         files.append(destination)
+    # Keep all recovered audio available online. Offline play needs only the
+    # LoadAllSounds bindings and the two tracks selected by SwitchSoundtrack.
+    sounds = data['sounds']
+    offline_audio = {'assets/knights_gameplay_02.mp3', 'assets/knights_gameplay_03.mp3'}
+    for group in [*sounds['creeps'], *sounds['other'].values()]:
+        offline_audio.update('assets/' + name for name in group if name)
+    if missing := offline_audio.difference(files):
+        raise ValueError(f'Missing playable audio: {sorted(missing)}')
+    offline_files = [name for name in files if not name.endswith(('.wav', '.mp3')) or name in offline_audio]
     version=hashlib.sha256()
     hashes={}
-    for name in files:
+    for name in offline_files:
         content=(OUT/name).read_bytes()
         hashes[name]=hashlib.sha256(content).hexdigest()
         version.update(name.encode());version.update(content)
     worker=(ROOT/'web/sw.js').read_text()
     version.update(worker.encode())
-    (OUT/'sw.js').write_text('const VERSION='+json.dumps(version.hexdigest()[:16])+';\nconst FILES='+json.dumps(files)+';\nconst HASHES='+json.dumps(hashes)+';\n'+worker)
+    (OUT/'sw.js').write_text('const VERSION='+json.dumps(version.hexdigest()[:16])+';\nconst FILES='+json.dumps(offline_files)+';\nconst HASHES='+json.dumps(hashes)+';\n'+worker)
     expected=set(files)|{'sw.js'}
     actual={str(p.relative_to(OUT)) for p in OUT.rglob('*') if p.is_file()}
     if actual!=expected:raise ValueError(f'Unexpected output files: {actual-expected}')
