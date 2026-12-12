@@ -110,6 +110,22 @@ try {
   await repair;
   incomplete.clean();
 
+  const stalled = fixture('activated');
+  stalled.worker.reply = ({ type }) =>
+    stalled.message({ type: type === 'status' ? 'offline-error' : 'offline-repairing' });
+  const stalledRepair = assert.rejects(stalled.wait(), /timed out/);
+  await flush();
+  mock.timers.tick(240_000);
+  stalled.message({ type: 'offline-progress', completed: 1, total: 7 });
+  mock.timers.tick(240_000);
+  assert.equal(stalled.container.listeners.size, 1, 'Real progress resets the inactivity timer');
+  mock.timers.tick(60_000);
+  await stalledRepair;
+  stalled.clean();
+  stalled.worker.reply = () => stalled.message({ type: 'offline-ready' });
+  await stalled.wait();
+  stalled.clean();
+
   const retry = fixture('activated');
   let repairWorks = false;
   retry.worker.reply = ({ type }) => {

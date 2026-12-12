@@ -101,10 +101,12 @@ const context = vm.createContext({
   FILES: files,
   HASHES: Object.fromEntries(files.map((name) => [name, sha256(`download:${scope}${name}`)])),
   crypto: webcrypto,
+  AbortSignal,
   URL,
   Response,
   caches,
-  fetch: async (url) => {
+  fetch: async (url, { signal }) => {
+    assert.ok(signal instanceof AbortSignal, 'Offline downloads must be abortable');
     requests.push(url);
     if (unavailable && url === failedPath) return new Response(null, { status: 503 });
     if (wrongRelease || (rollover && requests.length > 6)) return new Response('another release');

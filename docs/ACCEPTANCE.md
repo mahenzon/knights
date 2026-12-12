@@ -22,7 +22,7 @@ deliberate browser adaptations and unresolved remake reports. The optional
 
 | Requirement | Verified evidence | Still to establish |
 | --- | --- | --- |
-| Completable campaign | All12 castles/193 days ×3 difficulties complete at full duration in Wasm:579 battles/2,869,669frames with continuous setup/combat RNG, ordinary health,30 earned door purchases and72 fresh-engine save resumes. Native day setup, progression, purchases and save migration compared. | Physical touch playthrough and human difficulty/balance. Synthetic defense is not a human completion claim. |
+| Completable campaign | All 193 days across 12 castles on each difficulty passed in offline Chrome with 102 reloads. A separate Wasm run completed all 579 days with one contact, on-screen coordinates and 140 earned purchases. | Physical touch playthrough and human difficulty. Both runs use automated input and seed 73. |
 | Stable Endless/Madness | All60,000 progression transitions,48 natural battle/results, five-minute soaks and full hard/day10000 soaks (50044s/50079s); bounded memory, finite state and replay. | Sustained phone temperature, battery and real-device crash checks. |
 | Working original controls | Native layout/animation fixtures; desktop/touch event ordering across10 panels; browser navigation through Options/Credits/Play/map/Help/scores/pause/shop/results. User confirms Galaxy Options→Done, purchase confirmations, pause menu, removed bottom bar and Help. | Complete physical-device acceptance remains. OpenFeint is discontinued; Global explains this and local scores work. Historical Visit opens its original URL, now a parked domain. |
 | Original battlefield and sound | Native actor/weapon/effect traces plus528 combined scenes; original artwork,4 OST tracks. Ordered actor, weapon and sacrifice audio requests match native fixtures, including repeated events. Browser decoding/order and Resume-click regressions pass. Random-call scheduling matches2,160 world frames and88 enemy initializers; shared setup/scenery/combat sequence matches five two-day sessions/4,500frames. Background pause/save and muted development checks pass. | Historical OS sound mixing; exact historical RNG algorithm/session seeding and tie sorting; unspecified old GPU shake-edge behavior. No claim of framebuffer equality. |
@@ -318,10 +318,10 @@ traces. Hooked-save replay, re-pickup, v21 migration and corrupt-timer rejection
 pass. An older hooked save lacks this timer; it retains its former pose behavior
 until the scared transition. No difficulty or enemy statistics were changed.
 
-The exhaustive579-day campaign test uses instantaneous offscreen synthetic
-throws. A separate screen-bounded one-contact defender completed35/36 complete
-castle/difficulty runs on the preceding build across recorded strategies;
-Hard Random Skirmish remains unproven, with the best attempt reaching day29.
+The exhaustive 579-day campaign test uses instantaneous offscreen synthetic
+throws. A separate screen-bounded one-contact defender completed 35 of 36
+castle/difficulty runs on the preceding build across recorded strategies.
+Its best Hard Random Skirmish attempt reached day 29.
 These bots target hidden state perfectly and do not establish human balance.
 See `artifacts/campaign-bounded-input-check.json` for the pinned old build and
 all attempts. Its losing attempts are not evidence of an original/port mismatch.
@@ -344,6 +344,23 @@ It lost on day21, winning20 days. The report is retained in
 `artifacts/campaign-bounded-input-10-gate-gun.json` with the current Wasm hash.
 This failed strategy does not close the human-balance gate or establish a port
 bug; no enemy/difficulty statistics were altered to make a test win.
+
+## Campaign and update checks — 12 December 2026
+
+`npm run test:campaign` completed all 36 castle and difficulty combinations,
+including all 30 days of Hard Random Skirmish. The probe used seven movement
+ticks per swipe, one contact, ordinary health and earned currency. It recorded
+2,875,258 simulation ticks and 919,585 input events. No game timing, enemy
+statistics or difficulty settings were adjusted to pass the probe.
+
+`npm run test:browser` covers the offline campaign from the main menu through
+the congratulations dialog. The run resumed 36 battles, 30 purchases and 36
+final results. Each difficulty also exercised a natural loss and restart, then
+a failed progress write and successful retry. The update test also passed
+with a local build of `e161e0d` as the older version. Chrome downloaded the
+new release, activated it on close and resumed a saved battle offline with
+audio. An interrupted subsequent download retained the active release and
+succeeded on reconnect. Installed startup was simulated in desktop Chrome.
 
 Remaining physical checks are staged in [device testing](DEVICE-TESTING.md).
 Wait for the user’s iPhone/iPad availability message; Android’s completed

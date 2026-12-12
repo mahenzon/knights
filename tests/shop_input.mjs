@@ -122,6 +122,17 @@ const click = (overlay, b, event) => {
   overlay.onpointerup(event);
   b.onclick(event);
 };
+{
+  const { context, overlay } = fixture();
+  context.prepareDay = () => {
+    throw Error('Speculative setup failed');
+  };
+  await context.shop();
+  assert.ok(
+    overlay.children.some((b) => b.textContent === 'EXIT'),
+    'Shop must remain usable',
+  );
+}
 for (const failed of [false, true]) {
   const { context } = fixture(),
     download = Promise.withResolvers();

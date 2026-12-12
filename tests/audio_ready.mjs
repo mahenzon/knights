@@ -15,6 +15,7 @@ function battleFixture() {
     screen: 'menu',
     hidePanels() {},
     prepareAudio() {},
+    stopAudio() {},
     loadBattleAudio: () => audio.promise,
     prepareDay: () => ({ config: { enemyTypeTable: [0], durationSeconds: 60 }, seed: 73 }),
     show: (...args) => panels.push(args),
@@ -93,6 +94,33 @@ failed.audio.reject(new Error('Audio download failed'));
 await retry;
 assert.deepEqual(failed.starts, [], 'failed audio must keep the player out of a silent battle');
 assert.ok(failed.panels.at(-1)[2].some(([label]) => label === 'Retry'));
+
+for (const stage of ['prepareDay', 'Landscape', 'startBattle']) {
+  const { context, audio, panels, starts, start } = battleFixture();
+  const previous = { day: 4, phase: 'shop', seed: 73 };
+  const original = context[stage];
+  context.run = previous;
+  let saves = 0;
+  context.save = () => saves++;
+  context[stage] = function interruptSetup() {
+    throw Error(`Interrupted ${stage}`);
+  };
+  audio.resolve();
+  await start();
+  assert.equal(context.run, previous, 'Failed setup must keep the previous day');
+  assert.equal(saves, 0, 'Failed setup cannot overwrite the last checkpoint');
+  const actions = new Map(panels.at(-1)[2]);
+  assert.equal(actions.get('Back'), context.toMenu);
+  context[stage] = original;
+  const prepare = context.prepareDay;
+  context.prepareDay = (data, input) => {
+    assert.equal(input, previous, 'Retry must use the same starting state');
+    return prepare(data, input);
+  };
+  await actions.get('Retry')();
+  assert.deepEqual(starts, ['initialized', 'playing']);
+  assert.equal(saves, 1);
+}
 
 const requests = [],
   loaded = Promise.withResolvers(),

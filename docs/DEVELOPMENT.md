@@ -42,6 +42,20 @@ computer. Phone validation is covered by the [physical-device checks](DEVICE-TES
 | `npm run typecheck` | Check TypeScript without writing output |
 | `npm test` | Run Rust, Node/Wasm regressions with focused fixtures, and Python tests against the last build |
 | `npm run test:native` | Run optional exhaustive native replays against the last build; requires local research captures |
+| `npm run test:browser` | Check offline upgrades and complete all three campaigns in headless Chrome against the last build |
+| `npm run test:campaign` | Complete every castle at all difficulties using one contact and only on-screen coordinates in Wasm |
+
+Build first with `npm run build`. The browser tests use temporary profiles and
+a loopback server on a random port. Set `CHROME_BIN` if Chrome is outside its
+default macOS location or `google-chrome` is unavailable on PATH. The runner
+disables speaker output. The update test simulates installed startup with
+`navigator.standalone` and exercises media playback with Chrome autoplay enabled.
+The accelerated campaign uses the game's muted mode.
+
+To check a particular upgrade, pass an older built site as the last argument
+to `node tests/browser/run.mjs update path/to/previous/build/web`. Without it,
+the fixture gives the current build distinct release markers. The runner
+serves instrumented files in memory and leaves the deployment output untouched.
 
 ## Development diagnostics
 
@@ -171,7 +185,7 @@ The tiny fullscreen control, restoration error dialogs remain browser adaptation
 
 ## Offline lifecycle and icons
 
-`offline.mts` waits for the actual worker to activate and rejects a redundant installer. `navigator.serviceWorker.ready` cannot report a failed first install because its promise never rejects ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready)). The page reports an interruption, permits another attempt from normal battle loading, and retries on the browser's `online` event. Cached responses from a failed attempt are reused only within the same content version. A failed update leaves the active version intact.
+`offline.mts` waits for the actual worker to activate and rejects a redundant installer. `navigator.serviceWorker.ready` cannot report a failed first install because its promise never rejects ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/ready)). The page reports an interruption, permits another attempt from normal battle loading, and retries on the browser's `online` event. The installer verifies SHA-256 digests before reusing files from a partial download or the previous release. It fetches missing or changed files with up to six concurrent requests. A failed update leaves the active version intact. Browsers supporting `AbortSignal.timeout` limit individual downloads to three minutes. A cache repair that stops reporting progress for five minutes becomes retryable.
 
 Cache names include the registration scope, so two installations in separate directories do not delete each other's files. Older unscoped caches are retained because ownership may be shared; they may temporarily consume an extra copy of the game's storage. A future explicit storage cleanup can remove them once other installations are ruled out. The ready indicator is sent only after all allowlisted files are stored and the worker activates.
 
@@ -625,6 +639,20 @@ It uses ordinary purchased health,30 earned door upgrades and72 mid-battle
 restores into fresh Wasm instances. The continuous run completed2,869,669frames
 and132,107kills. Synthetic high-frequency defense is not human balance evidence.
 
+`node tests/browser/run.mjs campaign` opens the actual menus and makes the game
+origin return HTTP 503 after the first offline install. Each difficulty starts
+with a fresh profile, a natural defeat and a replay. The driver uses seed 73,
+the production 60 Hz simulation, accelerated input and sampled rendering. It
+resumes mid-battle, after purchases and before each winning Done action. It
+also rejects a progress write and checks that retrying Done still unlocks the
+next castle. The final castle must show the congratulations dialog.
+
+`npm run test:campaign` runs the separate screen-bounded probe without any
+local reports. It tests a single contact moving over seven simulation ticks,
+real shop costs and normal health. The probe controls Wasm directly and has
+perfect knowledge of enemy positions. It checks that a winning sequence exists
+for seed 73. Physical gesture timing and human difficulty still need playtesting.
+
 Android media controls can issue native player RequestPlay without calling our
 Soundtrack.play method. The existing playing listener enforces `wanted`: an
 external restart after background pause or explicit music mute is paused again.
@@ -636,18 +664,22 @@ selected tracks. See [primary-source media research](../research/media-controls-
 
 ## Update preservation
 
-`save()` and `clearRunSave()` return storage failure to the manual update
-handler. Failed persistence leaves the live game paused and does not activate
-the waiting worker or reload. `tests/update_save.mjs` covers battle, defeat,
-retry, menu-without-save and a single reload on controller change. Existing
-save callers keep their behavior. The storage failure notice remains visible
-in the browser where the manual Update control is available.
+The browser can begin downloading a worker during navigation. The game observes
+that installer and later updates, checks on controlled launches and on return
+to the foreground, and retries on reconnect. Foreground checks are limited to
+one every five minutes. Keep the existing worker registration options because
+changing them can require a network request on the first offline launch after
+upgrading. The worker has no imported scripts.
 
-Fullscreen/installed layouts hide the browser footer, including Update game.
-A fully downloaded update also activates normally when all old windows close;
-no extra control or forced reload was added to original menus. A controlled
-localhost run failed one sound-file download, confirmed old-version offline
-resume, retried using the partial cache, closed the last old client and verified
-new-version offline resume. See `artifacts/update-lifecycle-browser.json` and
-`research/update-lifecycle/server.py`. Keep game updates separate from Android
-WebAPK manifest-shell updates, whose timing is controlled by Chrome.
+**Update game** appears only after installation. Browser tabs use the footer.
+Installed and fullscreen windows show it on the main menu. Applying an update
+pauses a running battle and saves before requesting activation. A failed save
+blocks the reload. Continue and defeat prompts must be answered first. A
+failed activation can be retried, and the successful controller change reloads
+once. Closing all game windows also lets a waiting worker activate automatically.
+Android WebAPK manifest updates follow Chrome's own schedule.
+
+`tests/update_save.mjs` covers these guards and activation failures.
+`node tests/browser/run.mjs update` checks automatic activation on close,
+offline resume with audio, an interrupted download, a reconnect retry of the
+same release, and manual activation from both the footer and expanded menu.

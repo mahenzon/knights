@@ -9,12 +9,15 @@ import { Landscape } from '../build/web/scene.mjs';
 
 const data = JSON.parse(fs.readFileSync('web/game-data.json'));
 const wasm = fs.readFileSync('build/web/knights_core.wasm');
-const movementTicks = Number(process.argv[2] ?? 10);
-assert.ok([8, 10].includes(movementTicks));
-const withGate = process.argv.includes('--gate');
+// The reproducible acceptance run needs only the current build, without prior probe reports.
+const verify = process.argv[2] === '--verify';
+const movementTicks = verify ? 7 : Number(process.argv[2] ?? 10);
+assert.ok([7, 8, 10].includes(movementTicks));
+const withGate = verify || process.argv.includes('--gate');
 const withGun = process.argv.includes('--gun');
+assert.ok(!verify || !withGun, 'Verification covers every castle with the same strategy');
 assert.ok(!withGun || withGate, 'The earned-gun strategy builds on the gate strategy');
-const failed = withGate
+const failed = withGate && !verify
   ? JSON.parse(fs.readFileSync('artifacts/campaign-bounded-input-10.json')).rows.filter((r) => !r.complete)
   : null;
 const { instance: { exports: core } } = await WebAssembly.instantiate(wasm);
@@ -131,6 +134,14 @@ const result = {
   frames, inputEvents, rows,
   limits: 'Automated perfect state-based target selection, including invisible enemies, no human reaction delay. Native gesture rules are covered elsewhere; this probe does not execute the original binary. Failure means this strategy failed, not a gameplay defect.',
 };
-fs.writeFileSync(`artifacts/campaign-bounded-input-${movementTicks}${withGate ? '-gate' : ''}${withGun ? '-gun' : ''}.json`, JSON.stringify(result, null, 2) + '\n');
+if (!verify) fs.writeFileSync(`artifacts/campaign-bounded-input-${movementTicks}${withGate ? '-gate' : ''}${withGun ? '-gun' : ''}.json`, JSON.stringify(result, null, 2) + '\n');
 console.log({ frames, inputEvents, completed: rows.filter((r) => r.complete).length,
-  attempts: rows.length, wonDays: rows.reduce((n, r) => n + r.days.filter((d) => d.won).length, 0) });
+  attempts: rows.length, purchases: rows.reduce((n, r) => n + r.purchases.length, 0),
+  wonDays: rows.reduce((n, r) => n + r.days.filter((d) => d.won).length, 0) });
+if (verify) {
+  assert.equal(rows.length, 36);
+  for (const row of rows) {
+    assert.ok(row.complete, `${row.difficulty} / ${row.name} stopped on day ${row.days.length}`);
+    assert.equal(row.days.length, row.expectedDays);
+  }
+}

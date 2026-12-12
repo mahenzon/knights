@@ -27,7 +27,11 @@ function ensureFiles() {
             if (reusable?.ok && (await matchesHash(reusable, hash))) {
               await cache.put(url, reusable);
             } else {
-              const response = await fetch(url, { cache: 'reload' });
+              // Bound a stalled file without imposing a deadline on the entire installation.
+              const response = await fetch(url, {
+                cache: 'reload',
+                signal: AbortSignal.timeout?.(3 * 60_000),
+              });
               if (!response.ok) throw Error('Offline download failed');
               if (!(await matchesHash(response, hash)))
                 throw Error('Offline file version mismatch');

@@ -62,7 +62,7 @@ import {
   endFlagY,
 } from './scene.mjs';
 import { Soundtrack } from './audio.mjs';
-import { waitForOfflineReady } from './offline.mjs';
+import { activateUpdate, waitForOfflineReady, watchUpdates } from './offline.mjs';
 import { ImageLoader, battleAssets, mapAssets, helpAssets } from './assets.mjs';
 import {
   developerMode,
@@ -146,6 +146,7 @@ let settings = readSettings(null),
 let audioUnlocked = false,
   audioWanted = false;
 let offlineTask = null,
+  checkUpdates = null,
   preparingOffline = false;
 let run = null,
   landscape = null,
@@ -658,7 +659,7 @@ function resultScreen() {
           ['easy', 'normal', 'hard'].indexOf(run.difficulty),
         );
   resultScore?.step();
-  if (run.phase === 'shop') warmBattle(prepareDay(data, run));
+  if (run.phase === 'shop') warmNextDay();
   castleControls(
     run.phase === 'shop'
       ? [
@@ -804,9 +805,17 @@ async function shop() {
   purchase = null;
   shopScroll = new ShopScroll(shopLayout(data, run).width);
   prepareAudio('menu');
-  warmBattle(prepareDay(data, run));
+  warmNextDay();
   closePurchase();
   menuClock.start();
+}
+function warmNextDay() {
+  // Speculative day setup must never block the results or shop controls.
+  try {
+    warmBattle(prepareDay(data, run));
+  } catch {
+    // Go Next repeats setup with a visible retry action.
+  }
 }
 function closePurchase() {
   purchase = null;
@@ -827,7 +836,7 @@ function confirmPurchase(item) {
       action: () => {
         if (buy(data, run, item.index)) {
           save();
-          warmBattle(prepareDay(data, run));
+          warmNextDay();
         }
         closePurchase();
       },
@@ -1028,22 +1037,31 @@ function shopPoint(event) {
 async function newDay(previous = run) {
   hidePanels();
   screen = 'loading';
-  prepareAudio('game');
-  const next = prepareDay(data, previous),
-    config = next.config;
   show('Restoring your castle…', 'Preparing the battlefield.');
   $('#loading').hidden = false;
   $('#loading').value = 0;
   try {
+    prepareAudio('game');
+    const next = prepareDay(data, previous),
+      config = next.config;
     await Promise.all([
       loadBattleImages(config.enemyTypeTable, next),
       imageLoader.load(resultAssets),
       loadBattleAudio(true),
     ]);
-  } catch {
+    // SetupNewLevel initializes 60 star coordinates. InitMode repeats it before the first frame.
+    for (let i = 0; i < 60; i++) random(next);
+    next.landscapeSeed = next.seed;
+    const scenery = new Landscape(config.durationSeconds, () => random(next));
+    startBattle(core, data, next, next.seed);
+    landscape = scenery;
+    run = next;
+  } catch (error) {
+    console.error('Could not prepare the next day', error);
+    stopAudio();
     show(
       'Could not load this day',
-      'Keep the game open while artwork and sound download, then retry.',
+      'Check your connection and retry, or return to the main menu.',
       [
         ['Retry', () => newDay(previous)],
         ['Back', toMenu],
@@ -1051,12 +1069,6 @@ async function newDay(previous = run) {
     );
     return;
   }
-  // SetupNewLevel initializes60 star coordinates; InitMode repeats it before the first frame.
-  for (let i = 0; i < 60; i++) random(next);
-  next.landscapeSeed = next.seed;
-  landscape = new Landscape(config.durationSeconds, () => random(next));
-  startBattle(core, data, next, next.seed);
-  run = next;
   currentDifficulty = run.difficulty;
   lastAnnouncedSecond = -1;
   startPlay(false);
@@ -2222,35 +2234,40 @@ async function downloadOffline() {
   }
   status.textContent = 'Preparing offline play…';
   try {
+    // Keep the existing registration options. Changing them forces a network request
+    // on the first offline launch after upgrading. The worker has no script imports.
     const registration = await navigator.serviceWorker.register('./sw.js');
-    const offerUpdate = () => {
-      if (!registration.waiting || !navigator.serviceWorker.controller) {
-        $('#update').hidden = true;
+    const update = $('#update'),
+      appUpdate = $('#app-update');
+    let activating = false;
+    update.onclick = appUpdate.onclick = async () => {
+      if (activating) return;
+      if (screen === 'continue' || (screen === 'result' && run?.phase === 'failed')) {
+        const prompt = 'Finish this prompt before updating the game.';
+        message(prompt);
+        setTimeout(() => {
+          if (notice.textContent === prompt) message('');
+        }, 4000);
         return;
       }
-      $('#update').hidden = false;
-      $('#update').onclick = () => {
-        const saved = screen === 'game' ? pause('Updating') : save();
-        if (saved === false) return;
-        stopAudio();
-        const waiting = registration.waiting;
-        if (!waiting) {
-          location.reload();
-          return;
-        }
-        navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {
-          once: true,
-        });
-        waiting.postMessage({ type: 'activate-update' });
-      };
+      const saved = screen === 'game' ? pause('Updating') : save();
+      if (saved === false) return;
+      const waiting = registration.waiting;
+      activating = true;
+      try {
+        if (waiting) await activateUpdate(navigator.serviceWorker, waiting);
+      } catch {
+        activating = false;
+        update.textContent = appUpdate.textContent = 'Retry update';
+        return;
+      }
+      stopAudio();
+      location.reload();
     };
-    offerUpdate();
-    registration.onupdatefound = () => {
-      const worker = registration.installing;
-      worker?.addEventListener('statechange', () => {
-        if (worker.state === 'installed') offerUpdate();
-      });
-    };
+    checkUpdates = watchUpdates(registration, (waiting) => {
+      update.hidden = appUpdate.hidden = !waiting || !navigator.serviceWorker.controller;
+    });
+    if (navigator.serviceWorker.controller) void checkUpdates();
     await waitForOfflineReady(navigator.serviceWorker, registration, (completed, total) => {
       status.textContent = `Downloading offline game… ${completed}/${total} files`;
       if (preparingOffline) {
@@ -2274,6 +2291,10 @@ navigator.serviceWorker?.addEventListener('message', (event) => {
 });
 window.addEventListener('online', () => {
   if (data && !offlineTask) offline();
+  else void checkUpdates?.(true);
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void checkUpdates?.();
 });
 async function boot() {
   prepareAudio('menu');

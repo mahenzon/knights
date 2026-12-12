@@ -13,6 +13,8 @@
     "format": "biome format --write web tests tools/check.mjs package.json tsconfig.json biome.json && cargo fmt --manifest-path engine/Cargo.toml",
     "format:check": "biome format web tests tools/check.mjs package.json tsconfig.json biome.json && cargo fmt --manifest-path engine/Cargo.toml -- --check",
     "test": "node tools/check.mjs",
+    "test:browser": "node tests/browser/run.mjs update && node tests/browser/run.mjs campaign",
+    "test:campaign": "node research/campaign_input_bounds.mjs --verify",
     "test:native": "node tools/check.mjs --native",
     "check": "npm run build && npm run typecheck && npm run lint && npm run format:check && npm test"
   },

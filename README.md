@@ -55,7 +55,9 @@ Use the same browser and game address to keep playing your save. Saves do not sy
 
 If the game is quiet, tap the screen once to allow sound. **Options** lets you adjust music volume or mute the music; this does not mute sound effects. For complete silence, use your device or browser's volume controls.
 
-When **Update game** appears, tap it to load the new version. Your saved progress is kept. If a download is interrupted, reconnect and try again—the previous offline version stays available.
+Open the game online to download updates automatically. You can keep playing while the new files download. If the connection drops, the previous version stays available and the game checks again when you reconnect.
+
+Once the download is ready, tap **Update game** on the installed app’s main menu or in the browser footer. The game saves your progress before reloading. You can also close all game tabs and app windows, then reopen the game. Older installed versions may need this extra restart after an online launch.
 
 If the game will not load, check your connection and choose **Try again**. Avoid clearing browser data as a troubleshooting step if you want to keep your saves.
 

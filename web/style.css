@@ -320,10 +320,21 @@ body {
   border: 1px solid #b5bba690;
   border-radius: 7px;
 }
-#update {
+#update,
+#app-update {
   min-height: 28px;
   padding: 3px 9px;
   font: 12px system-ui;
+}
+#app-update {
+  display: none;
+  position: absolute;
+  top: 6px;
+  left: 52px;
+  min-height: 40px;
+}
+:root:is(:fullscreen, .immersive) #menu:not([hidden]) + #app-update {
+  display: block;
 }
 #install {
   flex-shrink: 0;
@@ -394,6 +405,9 @@ body {
   }
 }
 @media (display-mode: standalone), (display-mode: fullscreen) {
+  #menu:not([hidden]) + #app-update {
+    display: block;
+  }
   :root {
     --outside-game: 0px;
   }

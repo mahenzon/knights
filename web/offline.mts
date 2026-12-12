@@ -1,3 +1,62 @@
+// A browser can start checking during navigation, before register() resolves.
+// Always observe that installer as well as future updatefound events.
+export function watchUpdates(
+  registration: ServiceWorkerRegistration,
+  offer: (waiting: boolean) => void,
+) {
+  const refresh = () => offer(Boolean(registration.waiting));
+  const observe = () => {
+    const worker = registration.installing ?? registration.waiting;
+    worker?.addEventListener('statechange', refresh);
+    refresh();
+  };
+  registration.onupdatefound = observe;
+  observe();
+
+  let checking = false,
+    lastCheck = -Infinity;
+  return async (reconnected = false) => {
+    if (checking || !registration.active || registration.installing || registration.waiting) return;
+    const now = performance.now();
+    if (!reconnected && now - lastCheck < 5 * 60_000) return;
+    checking = true;
+    lastCheck = now;
+    try {
+      await registration.update();
+    } catch {
+      // Offline launches must keep using the active version. Retry on reconnect or resume.
+    } finally {
+      checking = false;
+      refresh();
+    }
+  };
+}
+
+// Do not reload on a late controller change after an unsuccessful attempt.
+export function activateUpdate(container: ServiceWorkerContainer, worker: ServiceWorker) {
+  return new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      container.removeEventListener('controllerchange', changed);
+    };
+    const changed = () => {
+      cleanup();
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Update activation timed out'));
+    }, 15_000);
+    container.addEventListener('controllerchange', changed);
+    try {
+      worker.postMessage({ type: 'activate-update' });
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
+  });
+}
+
 // navigator.serviceWorker.ready never rejects, including after a failed first installation.
 export function waitForActiveWorker(
   registration: ServiceWorkerRegistration,
@@ -40,9 +99,12 @@ export function waitForOfflineReady(
       if (error) reject(error);
       else resolve();
     };
-    const request = (worker: ServiceWorker, type: 'status' | 'repair-offline') => {
+    const deadline = (delay: number) => {
       clearTimeout(timer);
-      timer = setTimeout(() => finish(new Error('Offline readiness check timed out')), 10_000);
+      timer = setTimeout(() => finish(new Error('Offline readiness check timed out')), delay);
+    };
+    const request = (worker: ServiceWorker, type: 'status' | 'repair-offline') => {
+      deadline(10_000);
       try {
         worker.postMessage({ type });
       } catch (error) {
@@ -74,7 +136,7 @@ export function waitForOfflineReady(
         incomplete.add(source);
         if (source === active) repair(source);
       } else if (data?.type === 'offline-repairing' && source === active && repairing) {
-        clearTimeout(timer);
+        deadline(5 * 60_000);
       } else if (
         data?.type === 'offline-progress' &&
         Number.isSafeInteger(data.completed) &&
@@ -83,7 +145,7 @@ export function waitForOfflineReady(
         data.completed >= 0 &&
         data.completed <= data.total
       ) {
-        if (source === active && repairing) clearTimeout(timer);
+        if (source === active && repairing) deadline(5 * 60_000);
         onProgress?.(data.completed, data.total);
       }
     };
