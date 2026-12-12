@@ -37,6 +37,11 @@ function tab(locks, failBoot = false) {
     reloads = 0,
     writable = true;
   const context = vm.createContext({
+    saveWarning: { hidden: true },
+    $: (selector) => {
+      assert.equal(selector, '#save-warning');
+      return context.saveWarning;
+    },
     navigator: { locks },
     SAVE_KEY: 'save',
     SETTINGS_KEY: 'settings',
@@ -165,9 +170,13 @@ assert.equal(first.reloads(), 1, 'BFCache restoration reloads before using an ob
 assert.equal(first.context.save(), false, 'A restored document stays read-only until reloaded');
 next.writable(false);
 assert.equal(next.context.save(), false);
+assert.equal(next.context.saveWarning.hidden, false, 'Storage errors are visible in app mode');
 assert.equal(stored.get(key), newer, 'Storage failure retains the last checkpoint');
 next.writable(true);
+assert.equal(next.context.storageSet('settings', '{}'), true);
+assert.equal(next.context.saveWarning.hidden, false, 'Other writes cannot dismiss a save failure');
 assert.equal(next.context.clearRunSave(), true);
+assert.equal(next.context.saveWarning.hidden, true, 'Successful retry clears the storage warning');
 assert.equal(stored.get(key), 'null');
 assert.equal(first.context.save(), false);
 assert.equal(stored.get(key), 'null', 'An old document cannot resurrect a retired run');

@@ -92,7 +92,8 @@ const context = vm.createContext({
   },
 });
 vm.runInContext(
-  section('function castleControls(', 'async function newDay(') +
+  section('const storageIssues =', 'function image(') +
+    section('function castleControls(', 'async function newDay(') +
     section('async function castleMenu(', 'function beginRun(') +
     section('function renderMap()', 'function renderObject('),
   context,

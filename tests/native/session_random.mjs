@@ -51,6 +51,7 @@ for (const c of native.cases) {
     storageSet(key, value) {
       assert.equal(key, `test-${context.run.mode}`);
       stored = value;
+      return true;
     },
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
     atob: (s) => Buffer.from(s, 'base64').toString('binary'),
@@ -69,7 +70,8 @@ for (const c of native.cases) {
     clearRunSave() {},
   });
   vm.runInContext(
-    section('async function newDay(', 'function startPlay(') +
+    section('const storageIssues =', 'function image(') +
+      section('async function newDay(', 'function startPlay(') +
       section('function readRunSave(', 'function clearRunSave()') +
       section('function save()', 'function pause('),
     context,

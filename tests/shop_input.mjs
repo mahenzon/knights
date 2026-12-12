@@ -122,6 +122,21 @@ const click = (overlay, b, event) => {
   overlay.onpointerup(event);
   b.onclick(event);
 };
+for (const failed of [false, true]) {
+  const { context } = fixture(),
+    download = Promise.withResolvers();
+  context.screen = 'result';
+  context.imageLoader.load = () => download.promise;
+  context.show = () => assert.fail('A late shop error must not cover the next day');
+  const opening = context.shop();
+  // Go Next is still available while the shop images are being decoded.
+  context.screen = 'game';
+  context.run = prepareDay(data, context.run);
+  if (failed) download.reject(Error('offline'));
+  else download.resolve();
+  await opening;
+  assert.equal(context.screen, 'game', 'A late shop download must not replace the next day');
+}
 for (const gesture of ['swipe', 'release-only', 'cancel', 'leave', 'tap', 'keyboard']) {
   const f = fixture();
   let exits = 0;

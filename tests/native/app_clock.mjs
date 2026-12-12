@@ -139,7 +139,7 @@ const lifecycle = vm.createContext({
   showHelp() {},
   credits() {},
   options() {},
-  core: { step: () => steps++ },
+  core: { step: () => steps++, battle_time: () => 0, battle_status: () => 0 },
   drainSounds() {},
   state() {},
   draw: new Float32Array(10),

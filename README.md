@@ -29,7 +29,7 @@ Want a different challenge? Try **Endless Siege** or **Madness** from the Play m
 
 Installation is optional—you can play in a browser tab.
 
-1. Open the game while connected to the internet and wait for **Ready offline**. The offline download is about **21 MB**.
+1. Open the game while connected to the internet and wait for **Ready offline**. The offline download is about **19 MB**.
 2. Add the game to your device:
    - **Android:** in Chrome's menu, choose **Install** or **Add to Home screen**.
    - **iPhone or iPad:** in Safari, choose **Share → Add to Home Screen**. Leave **Open as Web App** enabled if offered.
@@ -42,6 +42,8 @@ Installed offline play with sound has been checked on Android. iPhone and iPad o
 ## Keep your progress
 
 Your progress saves automatically in this browser on this device. Campaign, Endless Siege, and Madness each keep their own saved run.
+
+If you choose **YES** to continue and the app closes while loading or waiting for **Resume**, open the same mode again to pick up your save. If a storage warning appears, keep the game open, check the device’s free space and browser storage permissions, then retry.
 
 Only one game tab or installed window can run at a time. This keeps an older window from overwriting your progress. If another window is open, close it and retry here. Use a current browser; the game will explain if this protection is unavailable.
 

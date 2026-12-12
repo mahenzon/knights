@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { FixedClock } from '../build/web/lifecycle.mjs';
 
 let callback,
@@ -95,6 +96,33 @@ assert.deepEqual(
 assert.equal(core.load_buffer(1e9), 0);
 assert.equal(core.configure(13, 1), 0);
 assert.equal(core.configure(0, NaN), 0);
+
+// Exercise the actual browser tick independently of drawing (also used at 30 FPS).
+const source = fs.readFileSync('web/game.mjs', 'utf8');
+const labels = [];
+let reads = 0;
+const battle = vm.createContext({
+  core,
+  run: { day: 1 },
+  visualTime: { step() {} },
+  drainSounds() {},
+  canvas: { setAttribute: (_, label) => labels.push(label) },
+  lastAnnouncedSecond: -1,
+  state() {
+    reads++;
+    battle.draw = new Float32Array(core.memory.buffer, core.draw_ptr(), core.draw_len());
+  },
+});
+vm.runInContext(
+  source.slice(source.indexOf('function tick()'), source.indexOf('function save()')),
+  battle,
+);
+assert.equal(core.start(73, 100, 0, 0, 0), 1);
+for (let i = 0; i < 150; i++) battle.tick();
+assert.equal(labels.length, 3);
+assert.match(labels[0], /Day 1: 30 seconds left/);
+assert.match(labels[2], /Day 1: 28 seconds left/);
+assert.equal(reads, labels.length, 'Only announcement ticks need a live draw buffer during play');
 console.log(
   'Browser core: fixed timestep, background halt, no catch-up, Wasm spawn/save/replay and input bounds pass.',
 );

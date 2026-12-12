@@ -1209,6 +1209,15 @@ pub extern "C" fn start(
 pub extern "C" fn step() -> u32 {
     GAME.with(|g| g.borrow_mut().step())
 }
+// Lightweight polling between draws, including ticks skipped by the render cap.
+#[no_mangle]
+pub extern "C" fn battle_time() -> f32 {
+    GAME.with(|g| g.borrow().time)
+}
+#[no_mangle]
+pub extern "C" fn battle_status() -> u32 {
+    GAME.with(|g| g.borrow().status)
+}
 #[no_mangle]
 pub extern "C" fn pickup(x: f32, y: f32) -> u32 {
     GAME.with(|g| g.borrow_mut().pickup(x, y) as u32)

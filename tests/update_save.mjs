@@ -30,6 +30,7 @@ for (const phase of ['battle', 'failed', 'menu']) {
       register: async () => registration,
     });
   let writable = false,
+    writes = 0,
     reloads = 0,
     stops = 0;
   const context = vm.createContext({
@@ -47,6 +48,7 @@ for (const phase of ['battle', 'failed', 'menu']) {
     SAVE_KEY: 'save',
     btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
     storageSet(key, value) {
+      writes++;
       if (!writable) return false;
       stored.set(key, value);
       return true;
@@ -74,6 +76,7 @@ for (const phase of ['battle', 'failed', 'menu']) {
   requests.length = 0;
   controls['#update'].onclick();
   if (phase !== 'menu') {
+    assert.equal(writes, 1, 'An update pauses and checkpoints the battle only once');
     assert.equal(context.screen, 'paused');
     assert.deepEqual(requests, [], 'Storage failure must not activate a new worker');
     assert.equal(reloads, 0, 'Storage failure must not discard the current game');

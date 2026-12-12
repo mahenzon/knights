@@ -51,6 +51,7 @@ export type CampaignData = ShopCatalog &
   };
 type RunState = {
   version: 1;
+  scoreId?: string;
   mode: Mode;
   level: number;
   difficulty: Difficulty;
@@ -312,15 +313,18 @@ const integer = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
 const finite = (value: unknown, limit: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && Math.abs(value) < limit;
+export const validScoreId = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 
 export function validRun(data: CampaignData, run: unknown): run is SavedRun {
   if (
     !record(run) ||
     run.version !== 1 ||
+    (run.scoreId !== undefined && !validScoreId(run.scoreId)) ||
     !modes.some((value) => value === run.mode) ||
     !difficulties.some((value) => value === run.difficulty) ||
     !integer(run.level, 0, data.levels.length - 1) ||
-    !integer(run.day, 1, run.mode === 'campaign' ? data.levels[run.level].dayCount : 10000) ||
     !integer(run.seed, 0, 0xffffffff) ||
     (run.landscapeSeed !== undefined && !integer(run.landscapeSeed, 0, 0xffffffff)) ||
     !['battle', 'shop', 'complete', 'failed'].some((value) => value === run.phase) ||
@@ -343,6 +347,10 @@ export function validRun(data: CampaignData, run: unknown): run is SavedRun {
     !run.enemyTable.every((n) => integer(n, 0, 10))
   )
     return false;
+  const totalDays = run.mode === 'campaign' ? data.levels[run.level].dayCount : 10000;
+  if (!integer(run.day, 1, totalDays)) return false;
+  if (run.phase === 'shop' && run.day === totalDays) return false;
+  if (run.phase === 'complete' && run.day !== totalDays) return false;
   const c = run.config,
     categories = new Set(data.shop.items.map((i) => i.category));
   if (!record(c) || !record(c.wave) || !record(c.enemyModifiers)) return false;

@@ -1,7 +1,8 @@
 import type { MenuCommand, MenuText } from './shop.mjs';
 import { playScene } from './play.mjs';
+import { validScoreId } from './campaign.mjs';
 
-export type ScoreEntry = { name: string; score: number; highlighted: boolean };
+export type ScoreEntry = { name: string; score: number; highlighted: boolean; scoreId?: string };
 export type ScoreTables = [ScoreEntry[], ScoreEntry[]];
 export function scoreName(name: string) {
   let result = '';
@@ -27,6 +28,7 @@ export function readScores(raw: string | null): ScoreTables {
                   Number.isSafeInteger(row.score) &&
                   row.score >= 0 &&
                   row.score <= 0xffffffff &&
+                  (row.scoreId === undefined || validScoreId(row.scoreId)) &&
                   typeof row.highlighted === 'boolean',
               )
               .sort((a, b) => b.score - a.score)
@@ -43,14 +45,19 @@ export function addScore(
   mode: 'endless' | 'madness',
   name: string,
   score: number,
+  scoreId?: string,
 ): ScoreTables {
   if (!Number.isSafeInteger(score) || score < 0 || score > 0xffffffff) throw Error('Invalid score');
+  if (scoreId !== undefined && !validScoreId(scoreId)) throw Error('Invalid score ID');
+  const modeIndex = mode === 'endless' ? 0 : 1;
+  if (scoreId !== undefined && tables[modeIndex].some((entry) => entry.scoreId === scoreId))
+    return tables;
   const next: ScoreTables = [[], []];
   tables.forEach((list, i) => {
     next[i] = list.map((row) => ({ ...row, highlighted: false }));
   });
-  const list = next[mode === 'endless' ? 0 : 1];
-  list.push({ name: scoreName(name), score, highlighted: true });
+  const list = next[modeIndex];
+  list.push({ name: scoreName(name), score, highlighted: true, ...(scoreId ? { scoreId } : {}) });
   list.sort((a, b) => b.score - a.score);
   list.length = Math.min(list.length, 100);
   return next;

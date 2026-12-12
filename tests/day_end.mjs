@@ -19,6 +19,8 @@ let d;
 for (let frame = 1; frame <= native.switch_frame; frame++) {
   core.step();
   d = state();
+  assert.equal(core.battle_time(), d[0]);
+  assert.equal(core.battle_status(), d[9]);
   assert.equal(d[9], frame === native.switch_frame ? 1 : 0, `Results frame ${frame}`);
   if (frame >= native.end_frame) {
     assert.equal(d[3699], 1);

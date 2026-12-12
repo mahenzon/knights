@@ -56,6 +56,23 @@ assert.equal(previous[0][0].highlighted, true, 'writing another list does not mu
 assert.deepEqual(readScores(JSON.stringify(scores)), scores);
 for (const invalid of [-1, NaN, 2 ** 32, 1.5])
   assert.throws(() => addScore(scores, 'endless', '', invalid));
+const scoreId = '00000000-0000-4000-8000-000000000001',
+  otherId = '00000000-0000-4000-8000-000000000002';
+const submitted = addScore([[], []], 'endless', 'PLAYER', 100, scoreId),
+  reopened = readScores(JSON.stringify(submitted));
+assert.deepEqual(addScore(reopened, 'endless', 'PLAYER', 100, scoreId), submitted);
+const tied = addScore(reopened, 'endless', 'PLAYER', 100, otherId);
+assert.equal(tied[0].length, 2, 'Equal scores from different runs remain separate');
+assert.deepEqual(readScores(JSON.stringify(tied)), tied, 'Result IDs survive storage');
+for (const invalid of ['', null, 42, 'not-a-uuid', '00000000-0000-0000-0000-000000000001']) {
+  assert.throws(() => addScore([[], []], 'endless', 'PLAYER', 100, invalid));
+  assert.deepEqual(
+    readScores(
+      JSON.stringify([[{ name: 'PLAYER', score: 100, highlighted: true, scoreId: invalid }], []]),
+    ),
+    [[], []],
+  );
+}
 console.log(
   'Scores: native columns, 25 rows, 4 scroll views, 64 inertia frames, result name frame and bounded persistence pass.',
 );

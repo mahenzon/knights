@@ -50,7 +50,13 @@ def build():
         offline_audio.update('assets/' + name for name in group if name)
     if missing := offline_audio.difference(files):
         raise ValueError(f'Missing playable audio: {sorted(missing)}')
-    offline_files = [name for name in files if not name.endswith(('.wav', '.mp3')) or name in offline_audio]
+    # The archive pack remains online. tests/assets.mjs checks the packs requested
+    # by the menus, every enemy, all four landscapes and every upgrade.
+    offline_files = [
+        name for name in files
+        if name != 'art/extras.pack'
+        and (not name.endswith(('.wav', '.mp3')) or name in offline_audio)
+    ]
     version=hashlib.sha256()
     hashes={}
     for name in offline_files:

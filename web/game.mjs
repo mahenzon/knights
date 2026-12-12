@@ -252,11 +252,40 @@ function storageSet(key, value) {
   }
   try {
     localStorage.setItem(key, value);
+    storageIssue(key, false);
     return true;
   } catch {
-    message('Saving is unavailable. Check browser storage before closing the game.');
+    storageIssue(key, true);
     return false;
   }
+}
+// A settings write must not dismiss a warning about an unsaved battle.
+const storageIssues = new Set();
+function storageIssue(key, failed) {
+  if (storageIssues.has(key) === failed) return;
+  if (failed) storageIssues.add(key);
+  else storageIssues.delete(key);
+  $('#save-warning').hidden = storageIssues.size === 0;
+}
+// null means the key is absent. Never overwrite an unreadable record with defaults.
+function storageGet(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    storageIssue(`read:${key}`, false);
+    return raw;
+  } catch {
+    storageIssue(`read:${key}`, true);
+    return undefined;
+  }
+}
+function readCompleted() {
+  const raw = storageGet('knights-completed');
+  if (raw === undefined) return undefined;
+  try {
+    const completed = JSON.parse(raw);
+    if (completed && typeof completed === 'object' && !Array.isArray(completed)) return completed;
+  } catch {}
+  return {};
 }
 function image(name, x, y, w, h) {
   const a = assets.get(name);
@@ -435,23 +464,22 @@ function closeContinue() {
   updateMap();
 }
 async function chooseMode(mode) {
+  const saved = readRunSave(mode);
+  if (saved === undefined) return;
   if (mode === 'campaign') {
     await castleMenu();
     if (!['map', 'play'].includes(screen) || !panel.hidden) return;
   }
-  let saved = null;
-  try {
-    saved = readRunSave(mode);
-  } catch {}
-  const next = () => (mode === 'campaign' ? castleMenu() : beginRun(mode));
   if (savedMode(saved) !== mode) {
-    if (mode !== 'campaign') next();
+    if (mode !== 'campaign') beginRun(mode);
     return;
   }
   if (
     !storageSet(`${SAVE_KEY}-${mode}`, JSON.stringify({ ...JSON.parse(saved), available: false }))
-  )
+  ) {
+    if (mode === 'campaign') playMenu(true);
     return;
+  }
   continueBackdrop = screen;
   hidePanels();
   screen = 'continue';
@@ -466,10 +494,15 @@ async function chooseMode(mode) {
 async function castleMenu(result = null) {
   hidePanels();
   screen = 'loading';
-  let completed = {};
-  try {
-    completed = JSON.parse(localStorage.getItem('knights-completed') || '{}') || {};
-  } catch {}
+  const retry = () => (result ? castleMenu(result) : chooseMode('campaign'));
+  const completed = readCompleted();
+  if (completed === undefined) {
+    show('Could not read campaign progress', 'Check browser storage and try again.', [
+      ['Retry', retry],
+      ['Back', toMenu],
+    ]);
+    return;
+  }
   if (!dev) {
     show('Campaign', 'Opening the map…');
     $('#loading').hidden = false;
@@ -478,7 +511,7 @@ async function castleMenu(result = null) {
       await loadImages(mapAssets);
     } catch {
       show('Could not open the map', 'Check your connection and retry.', [
-        ['Retry', () => castleMenu(result)],
+        ['Retry', retry],
         ['Back', playMenu],
       ]);
       return;
@@ -604,6 +637,7 @@ function beginRun(mode, level = 0) {
     currentDifficulty,
     crypto.getRandomValues(new Uint32Array(1))[0],
   );
+  if (mode !== 'campaign') previous.scoreId = crypto.randomUUID();
   previous.mirror = settings.reverse;
   newDay(previous);
 }
@@ -656,9 +690,10 @@ function resultScreen() {
   if (resultScore?.active) menuClock.start();
 }
 function readRunSave(mode) {
-  const current = localStorage.getItem(`${SAVE_KEY}-${mode}`);
+  const current = storageGet(`${SAVE_KEY}-${mode}`);
   if (current !== null) return current;
-  const legacy = localStorage.getItem(SAVE_KEY);
+  const legacy = storageGet(SAVE_KEY);
+  if (legacy === undefined) return undefined;
   return savedMode(legacy) === mode ? legacy : null;
 }
 function clearRunSave() {
@@ -669,31 +704,25 @@ function finishRun() {
   const campaign = run.mode === 'campaign';
   const mapResult = { level: run.level, won: run.phase === 'complete' };
   if (campaign) {
+    const raw = storageGet('knights-castle-records');
+    if (raw === undefined) return;
     if (run.phase === 'complete') {
-      let completed = {};
-      try {
-        completed = JSON.parse(localStorage.getItem('knights-completed') || '{}') || {};
-      } catch {}
+      const completed = readCompleted();
+      if (completed === undefined) return;
       completed[`${run.difficulty}:${run.level}`] = true;
       if (!storageSet('knights-completed', JSON.stringify(completed))) return;
     }
-    let raw = null;
-    try {
-      raw = localStorage.getItem('knights-castle-records');
-    } catch {}
     const records = recordCastleScore(readCastleRecords(raw), run.level, run.score);
     if (!storageSet('knights-castle-records', JSON.stringify(records))) return;
   } else {
     const name = scoreName($('.score-name')?.value ?? 'PLAYER');
-    let raw = null;
-    try {
-      raw = localStorage.getItem('knights-scores');
-    } catch {}
-    const scores = addScore(readScores(raw), run.mode, name, run.score);
+    const raw = storageGet('knights-scores');
+    if (raw === undefined) return;
+    const scores = addScore(readScores(raw), run.mode, name, run.score, run.scoreId);
     if (!storageSet('knights-scores', JSON.stringify(scores))) return;
     storageSet('knights-player-name', name);
   }
-  clearRunSave();
+  if (!clearRunSave()) return;
   run = null;
   prepareAudio('menu');
   if (campaign) castleMenu(mapResult);
@@ -754,16 +783,22 @@ function highScores() {
 }
 async function shop() {
   if (run?.phase !== 'shop') return;
+  // Go Next can replace the result screen while the artwork is still loading.
+  const origin = screen,
+    controls = castleButtons;
+  const stillOpen = () => screen === origin && castleButtons === controls;
   prepareAudio('menu');
   try {
     await imageLoader.load(shopAssets(data));
   } catch {
+    if (!stillOpen()) return;
     show('Could not open the shop', 'Check your connection and retry.', [
       ['Retry', shop],
       ['Back', resultScreen],
     ]);
     return;
   }
+  if (!stillOpen()) return;
   hidePanels();
   screen = 'shop';
   purchase = null;
@@ -1042,11 +1077,9 @@ function startPlay(fromGesture = true) {
   clock.start();
 }
 function drainSounds() {
-  const events = new Uint32Array(
-    core.memory.buffer,
-    core.audio_events_ptr(),
-    core.audio_events_len(),
-  );
+  const count = core.audio_events_len();
+  if (!count) return;
+  const events = new Uint32Array(core.memory.buffer, core.audio_events_ptr(), count);
   for (const key of events) {
     const action = Math.floor(key / 30),
       subtype = key % 30;
@@ -1059,8 +1092,10 @@ function tick() {
   visualTime.step();
   core.step();
   drainSounds();
+  // Rendering gets its own captured frame. Only announcements and results need live values.
+  const second = Math.floor(core.battle_time());
+  if (second === lastAnnouncedSecond && !core.battle_status()) return;
   state();
-  const second = Math.floor(draw[0]);
   if (second !== lastAnnouncedSecond) {
     lastAnnouncedSecond = second;
     canvas.setAttribute(
@@ -1103,12 +1138,18 @@ function save() {
   pausePressed = false;
   const ptr = core.save_ptr(),
     bytes = new Uint8Array(core.memory.buffer, ptr, core.save_len());
-  let binary = '';
-  for (const value of bytes) binary += String.fromCharCode(value);
   return storageSet(
     `${SAVE_KEY}-${run.mode}`,
-    JSON.stringify({ version: 3, run, state: btoa(binary) }),
+    JSON.stringify({ version: 3, run, state: encodeSnapshot(bytes) }),
   );
+}
+function encodeSnapshot(bytes) {
+  if (bytes.toBase64) return bytes.toBase64();
+  // Keep below older browsers' argument limits without concatenating one string per byte.
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192)
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(binary);
 }
 async function resumeSaved(mode) {
   hidePanels();
@@ -1158,19 +1199,22 @@ async function resumeSaved(mode) {
       ((draw[9] === 0) !== (run.phase === 'battle') || (draw[9] === 2) !== (run.phase === 'failed'))
     )
       throw Error('Campaign and battle do not match');
+    // YES has accepted a valid checkpoint. A mobile process can disappear during
+    // the downloads or at the paused screen without a pagehide or rejection.
+    const needsScoreId = run.mode !== 'campaign' && run.scoreId === undefined;
+    if (needsScoreId) run.scoreId = crypto.randomUUID();
+    if (saved.available === false || needsScoreId) {
+      saved.available = true;
+      if (!storageSet(`${SAVE_KEY}-${mode}`, JSON.stringify(saved)))
+        throw Error('Could not preserve saved battle');
+    }
     const kinds = [...run.config.enemyTypeTable];
     for (let i = 0; i < 200; i++) if (draw[20 + i * 12]) kinds.push(draw[20 + i * 12 + 3]);
-    try {
-      await Promise.all([
-        loadBattleImages(kinds, run),
-        imageLoader.load(resultAssets),
-        loadBattleAudio(true),
-      ]);
-    } catch (error) {
-      // Browser downloads can fail after the original one-shot offer was consumed.
-      storageSet(`${SAVE_KEY}-${mode}`, JSON.stringify({ ...saved, available: true }));
-      throw error;
-    }
+    await Promise.all([
+      loadBattleImages(kinds, run),
+      imageLoader.load(resultAssets),
+      loadBattleAudio(true),
+    ]);
     imageLoader.load(shopAssets(data)).catch(() => {});
     if (draw[9]) {
       if (saved.version === 2)
@@ -1189,6 +1233,7 @@ async function resumeSaved(mode) {
     }
     // Older v3 Options saves updated the run's difficulty but left the battle multiplier stale.
     if (saved.version === 3) core.configure(11, difficulties.indexOf(run.difficulty));
+    lastAnnouncedSecond = -1;
     screen = 'paused';
     pauseButton.hidden = true;
     menu.hidden = true;
@@ -1209,8 +1254,9 @@ function pause(reason = 'Paused') {
   if (screen !== 'game') return;
   clock.stop();
   screen = 'paused';
-  save();
+  const saved = save();
   pauseScreen(reason);
+  return saved;
 }
 function pauseScreen(reason = 'Paused') {
   hidePanels('paused');
@@ -1223,7 +1269,7 @@ function pauseScreen(reason = 'Paused') {
     options,
     () => {
       const campaign = run.mode === 'campaign';
-      clearRunSave();
+      if (!clearRunSave()) return;
       run = null;
       if (campaign) {
         prepareAudio('menu');
@@ -1249,16 +1295,22 @@ function updateOptions(next) {
   if (!next.muted) settings.sound = true;
   Object.assign(settings, next, { difficulty: optionDifficulties[next.difficulty] });
   currentDifficulty = settings.difficulty;
-  if (optionReturnToGame && run) {
-    run.difficulty = currentDifficulty;
-    core.configure(11, next.difficulty);
+  const runChanged =
+    optionReturnToGame &&
+    run &&
+    (run.difficulty !== currentDifficulty || run.mirror !== settings.reverse);
+  if (runChanged) {
+    if (run.difficulty !== currentDifficulty) {
+      run.difficulty = currentDifficulty;
+      core.configure(11, next.difficulty);
+    }
     run.mirror = settings.reverse;
   }
   storageSet(SETTINGS_KEY, JSON.stringify(settings));
   applyMusicSettings();
   if (!settings.muted && $('#music').paused) prepareAudio('menu');
   syncOptionControls();
-  save();
+  if (runChanged) save();
   render();
 }
 function applyOptionPoint(x, y, moving) {
@@ -1378,10 +1430,8 @@ function confirmOption(kind) {
       action: () => {
         if (i) {
           if (kind === 'cheat') {
-            let completed = {};
-            try {
-              completed = JSON.parse(localStorage.getItem('knights-completed') || '{}') || {};
-            } catch {}
+            const completed = readCompleted();
+            if (completed === undefined) return;
             for (let index = 0; index < data.levels.length; index++)
               completed[`normal:${index}`] = true;
             if (!storageSet('knights-completed', JSON.stringify(completed))) return;
@@ -1588,8 +1638,8 @@ window.addEventListener('pagehide', () => {
   shopScroll?.up();
   scoreScroll?.up();
   backgrounded = true;
-  pause('Paused while you were away');
-  save();
+  if (screen === 'game') pause('Paused while you were away');
+  else save();
   stopAudio();
 });
 window.addEventListener('blur', () => {
@@ -2180,8 +2230,8 @@ async function downloadOffline() {
       }
       $('#update').hidden = false;
       $('#update').onclick = () => {
-        pause('Updating');
-        if (save() === false) return;
+        const saved = screen === 'game' ? pause('Updating') : save();
+        if (saved === false) return;
         stopAudio();
         const waiting = registration.waiting;
         if (!waiting) {

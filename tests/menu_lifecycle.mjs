@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { optionDifficulties } from '../build/web/options.mjs';
 import { addScore, readScores, scoreName } from '../build/web/scores.mjs';
 import { readCastleRecords, recordCastleScore } from '../build/web/map.mjs';
-import { mainControls, PlayMotion } from '../build/web/play.mjs';
+import { mainControls, PlayMotion, PauseMotion, pauseControls } from '../build/web/play.mjs';
 const source = fs.readFileSync('web/game.mjs', 'utf8');
 function section(start, end) {
   return source.slice(source.indexOf(start), source.indexOf(end));
@@ -13,6 +13,7 @@ const audio =
   section('function stopAudio()', 'function loadSound(') +
   section('async function sound(', 'async function offline(');
 const menus =
+  section('const storageIssues =', 'function image(') +
   section('function toMenu()', 'function playMenu(') +
   section('function clearRunSave()', 'async function shop()');
 function fixture() {
@@ -45,6 +46,7 @@ function fixture() {
       return true;
     },
     localStorage: {
+      getItem: () => null,
       removeItem(key) {
         assert.equal(key, 'save');
         cleared++;
@@ -163,6 +165,39 @@ await new Promise(setImmediate);
 assert.equal(paused.context.screen, 'paused');
 assert.equal(paused.played(), 1, 'the original pause button plays its click');
 assert.equal(musicStops, 0, 'ordinary native pause leaves the soundtrack playing');
+for (const mode of ['campaign', 'endless', 'madness']) {
+  const abort = fixture(),
+    stored = new Map([[`save-${mode}`, 'checkpoint']]),
+    run = { mode, phase: 'battle' };
+  let writable = false,
+    controls;
+  Object.assign(abort.context, {
+    run,
+    PauseMotion,
+    pauseControls,
+    startPlay() {},
+    $: () => ({ setAttribute() {} }),
+    castleControls(buttons) {
+      controls = buttons;
+    },
+    storageSet(key, value) {
+      if (!writable) return false;
+      stored.set(key, value);
+      return true;
+    },
+  });
+  vm.runInContext(section('function pauseScreen(', 'function optionState()'), abort.context);
+  vm.runInContext('pauseScreen()', abort.context);
+  controls[2].action();
+  assert.equal(abort.context.screen, 'paused', 'failed Abort retirement must remain retryable');
+  assert.equal(abort.context.run, run);
+  assert.equal(stored.get(`save-${mode}`), 'checkpoint');
+  writable = true;
+  controls[2].action();
+  assert.equal(stored.get(`save-${mode}`), 'null');
+  assert.equal(abort.context.run, null);
+  assert.equal(abort.context.screen, mode === 'campaign' ? 'map' : 'menu');
+}
 const failed = fixture();
 vm.runInContext(section('function save()', 'async function resumeSaved('), failed.context);
 vm.runInContext('save()', failed.context);
@@ -183,6 +218,51 @@ assert.equal(
   'pointer-leave/resize during map loading must not render a retired result run',
 );
 const native = JSON.parse(fs.readFileSync('tests/fixtures/save-lifecycle.json'));
+for (const key of ['knights-completed', 'knights-castle-records', 'knights-scores']) {
+  const end = fixture(),
+    mode = key === 'knights-scores' ? 'endless' : 'campaign',
+    run = { mode, phase: 'complete', difficulty: 'hard', level: 0, score: 123 };
+  const writes = [];
+  Object.assign(end.context, {
+    run,
+    readScores,
+    scoreName,
+    addScore,
+    storageSet(name) {
+      writes.push(name);
+      return true;
+    },
+    highScores() {},
+  });
+  end.context.localStorage.getItem = (name) => {
+    if (name === key) throw Error('Read interrupted');
+    return null;
+  };
+  end.context.finishRun();
+  assert.equal(writes.includes(key), false, 'An unreadable record must never be replaced');
+  assert.equal(end.context.run, run, 'A read error leaves Done retryable');
+  end.context.localStorage.getItem = () => null;
+  end.context.finishRun();
+  assert.equal(end.context.run, null);
+}
+for (const damaged of ['[]', 'true', '5', '"broken"', '{']) {
+  const end = fixture();
+  end.context.run = {
+    mode: 'campaign',
+    phase: 'complete',
+    level: 1,
+    difficulty: 'hard',
+    score: 123,
+  };
+  end.context.localStorage.getItem = (key) => (key === 'knights-completed' ? damaged : null);
+  let completed;
+  end.context.storageSet = (key, value) => {
+    if (key === 'knights-completed') completed = JSON.parse(value);
+    return true;
+  };
+  end.context.finishRun();
+  assert.equal(completed['hard:1'], true, 'A malformed completion list must not lose a win');
+}
 assert.ok(native.cases.filter((c) => c.ui === 'result' && c.defeated).every((c) => !c.available));
 assert.equal(
   native.done[0].calls.at(-1).argument,
@@ -208,6 +288,47 @@ for (const writable of [false, true]) {
     assert.equal(end.context.run.score, 123);
     assert.equal(end.cleared(), 0);
   }
+}
+for (const mode of ['campaign', 'endless', 'madness']) {
+  const end = fixture(),
+    scoreId = '00000000-0000-4000-8000-000000000001',
+    run = { mode, phase: 'complete', level: 0, score: 123456, scoreId },
+    stored = new Map([[`save-${mode}`, JSON.stringify({ version: 3, run })]]);
+  let retire = false;
+  Object.assign(end.context, {
+    run,
+    addScore,
+    readScores,
+    scoreName,
+    $: () => ({ value: 'PLAYER' }),
+    storageSet(key, value) {
+      if (key === `save-${mode}` && !retire) return false;
+      stored.set(key, value);
+      return true;
+    },
+    highScores() {
+      end.context.screen = 'scores';
+    },
+  });
+  end.context.localStorage.getItem = (key) => stored.get(key) ?? null;
+  vm.runInContext('finishRun()', end.context);
+  assert.equal(end.context.run, run, 'Failed Done retirement keeps the result retryable');
+  assert.equal(end.context.screen, 'result');
+  if (mode !== 'campaign') {
+    assert.equal(readScores(stored.get('knights-scores'))[mode === 'endless' ? 0 : 1].length, 1);
+    end.context.run = JSON.parse(stored.get(`save-${mode}`)).run;
+  }
+  retire = true;
+  vm.runInContext('finishRun()', end.context);
+  assert.equal(end.context.run, null);
+  assert.equal(stored.get(`save-${mode}`), 'null');
+  assert.equal(end.context.screen, mode === 'campaign' ? 'map' : 'scores');
+  if (mode !== 'campaign')
+    assert.equal(
+      readScores(stored.get('knights-scores'))[mode === 'endless' ? 0 : 1].length,
+      1,
+      'Done retry after reopening cannot add the result twice',
+    );
 }
 for (const writable of [false, true]) {
   const end = fixture(),
@@ -292,6 +413,16 @@ assert.equal(
   'Mute Music can release an older global-mute preference',
 );
 assert.deepEqual(difficultyWrites.at(-1), [11, 1], 'Returning to Medium restores its multiplier');
+stored.delete('run');
+for (let i = 0; i < 50; i++)
+  options.context.updateOptions({ ...options.context.optionState(), volume: i / 50 });
+options.context.updateOptions({ ...options.context.optionState(), muted: true });
+assert.equal(JSON.parse(stored.get('settings')).volume, 0.98);
+assert.equal(JSON.parse(stored.get('settings')).muted, true);
+assert.equal(stored.has('run'), false, 'Changing music must not serialize the paused battle');
+assert.equal(difficultyWrites.length, 2, 'The music slider must not reconfigure scoring');
+options.context.updateOptions({ ...options.context.optionState(), reverse: true });
+assert.equal(stored.get('run').mirror, true, 'An orientation-only edit still saves the run');
 console.log(
   'Menu lifecycle: Done/Back clicks survive transitions; defeat is not resumable; Done retires save.',
 );

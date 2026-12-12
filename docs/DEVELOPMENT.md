@@ -136,7 +136,17 @@ The Rust release binary and TypeScript are compiled before hosting. The browser 
 
 The menu prepares the map, first/saved battle, shop and Help. A separate 43,093-byte shop pack provides the original results backdrop/buttons and purchase bubble; these are ready before battle so the end transition never waits on them. Shop item images warm in the background; purchases warm newly equipped devices. Results and shop prepare the next day. Failed background preparation is nonfatal; Play retries with a visible error if necessary. The service worker caches the complete static allowlist once preparation finishes. Await **Ready offline** before disconnecting. The current build is116 files/~23.1MiB; first-day battle artwork is106 images in5 requests/~1.60MiB, including the already-loaded menu/font pack. These are transfer counts, not a measured mobile latency or battery guarantee.
 
+Offline installation caches about 18.6 MB across 103 files. The archive pack
+stays online. The packer uses the animation tables to group frames whose names
+do not match their sprite prefix. `tests/assets.mjs` checks the offline manifest
+against the image requests for menus, backgrounds, enemies and equipment.
+
 ## Current Wasm contract
+
+The browser polls `battle_time()` and `battle_status()` after stepping. They read
+the same values as draw slots 0 and 9 without rebuilding the draw buffer. The
+browser reads live values for the once-per-second accessibility label and for
+results. Each rendered frame still uses `frame_ptr()` for presentation.
 
 Snapshot22 is63,652 bytes and reads versions2–21. It appends200 finite held-recovery
 floats after the62,852-byte v21 prefix. Pickup from STUN preserves the existing
@@ -563,9 +573,11 @@ snapshots and scenery replay, fixed Wasm memory and final completion.
 
 `tests/save_slots.mjs` covers the production per-mode persistence and original
 continue/Done behavior. New saves use `knights-onrush-save-v2-<mode>`; the old
-shared key is a read-only fallback. `available:false` consumes only the offer,
-leaving YES/Retry payload intact. JSON null in the new slot retires that run and
-prevents fallback resurrection. Other mode slots remain unchanged. Browser
+shared key is a read-only fallback. Opening the prompt sets `available:false`.
+NO leaves the offer consumed. YES makes a validated checkpoint available again
+before waiting for artwork and audio, so an interrupted load can be retried on
+the next launch. JSON null in the new slot retires that run and prevents fallback
+resurrection. Other mode slots remain unchanged. Browser
 lifecycle autosave/paused restore and preservation through Options remain
 intentional platform adaptations. Native evidence is in
 `research/save-lifecycle-notes.md`.

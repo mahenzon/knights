@@ -130,6 +130,15 @@ run.sacrifices = 0;
 assert.equal(buy(data, run, 80), false);
 assert.equal(buy(data, run, -1), false);
 const intact = structuredClone(run);
+for (const mode of ['campaign', 'endless', 'madness']) {
+  const first = createRun(data, mode, 0, 'normal', 73);
+  const last = { ...first, day: mode === 'campaign' ? data.levels[0].dayCount : 10000 };
+  assert.equal(validRun(data, { ...prepareDay(data, first), phase: 'complete' }), false);
+  const finalBattle = prepareDay(data, last);
+  assert.equal(validRun(data, { ...finalBattle, phase: 'shop' }), false);
+  for (const phase of ['battle', 'failed', 'complete'])
+    assert.equal(validRun(data, { ...finalBattle, phase }), true);
+}
 for (const damage of [
   (r) => (r.inventory[0] = 8),
   (r) => (r.day = 999),

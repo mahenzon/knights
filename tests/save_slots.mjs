@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 import * as campaign from '../build/web/campaign.mjs';
 import { savedMode, PlayMotion, playControls, playScene } from '../build/web/play.mjs';
 import { Landscape } from '../build/web/scene.mjs';
@@ -24,6 +25,7 @@ let writable = true,
 const key = (mode) => `save-${mode}`;
 const context = vm.createContext({
   ...campaign,
+  crypto: webcrypto,
   data,
   core,
   savedMode,
@@ -107,7 +109,8 @@ const context = vm.createContext({
   },
 });
 vm.runInContext(
-  section('function playMenu(', 'async function castleMenu(') +
+  section('const storageIssues =', 'function image(') +
+    section('function playMenu(', 'async function castleMenu(') +
     section('function readRunSave(', 'function finishRun()') +
     section('function save()', 'function pause('),
   context,
@@ -116,6 +119,7 @@ const call = (code) => vm.runInContext(code, context);
 const snapshots = new Map();
 for (const [index, mode] of campaign.modes.entries()) {
   context.run = campaign.prepareDay(data, campaign.createRun(data, mode, 0, 'normal', 73 + index));
+  if (mode !== 'campaign') context.run.scoreId = webcrypto.randomUUID();
   campaign.startBattle(core, data, context.run, 73 + index);
   for (let t = 0; t < 120 + index * 60; t++) core.step();
   context.screen = 'game';
@@ -124,6 +128,34 @@ for (const [index, mode] of campaign.modes.entries()) {
   assert.equal(savedMode(stored.get(key(mode))), mode);
 }
 assert.equal(stored.size, 3, 'All modes retain independent checkpoints');
+for (const mode of campaign.modes) {
+  const pending = Promise.withResolvers(),
+    load = context.loadBattleImages;
+  context.loadBattleImages = () => pending.promise;
+  context.screen = 'play';
+  await context.chooseMode(mode);
+  const opening = controls.find((button) => button.text === 'YES').action();
+  assert.equal(context.screen, 'loading');
+  assert.equal(savedMode(stored.get(key(mode))), mode, 'Closing during Continue must allow retry');
+  assert.equal(JSON.parse(stored.get(key(mode))).state, JSON.parse(snapshots.get(mode)).state);
+  pending.resolve();
+  await opening;
+  assert.equal(context.screen, 'paused');
+  assert.equal(savedMode(stored.get(key(mode))), mode, 'Closing before Resume must allow retry');
+  context.loadBattleImages = load;
+  stored.set(key(mode), snapshots.get(mode));
+}
+const getItem = context.localStorage.getItem;
+context.localStorage.getItem = () => {
+  throw Error('Read interrupted');
+};
+for (const mode of campaign.modes) {
+  context.screen = 'play';
+  await context.chooseMode(mode);
+  assert.equal(starts, 0, 'An unreadable save must not start a new run');
+  assert.equal(context.screen, 'play');
+}
+context.localStorage.getItem = getItem;
 // Older Options saves could record Hard in the run while the live battle still scored as Medium.
 const oldDifficulty = JSON.parse(snapshots.get('campaign'));
 oldDifficulty.run.difficulty = 'hard';
@@ -139,6 +171,67 @@ assert.deepEqual(
   'Resume synchronizes kill scoring while preserving current HP, enemies and timers',
 );
 stored.set(key('campaign'), snapshots.get('campaign'));
+for (const mode of campaign.modes) {
+  let started;
+  const begin = vm.createContext({
+    createRun: campaign.createRun,
+    data,
+    currentDifficulty: 'normal',
+    settings: { reverse: false },
+    crypto: {
+      getRandomValues: () => new Uint32Array([73]),
+      randomUUID: () => webcrypto.randomUUID(),
+    },
+    newDay(run) {
+      started = run;
+    },
+  });
+  vm.runInContext(section('function beginRun(', 'function resultScreen()'), begin);
+  vm.runInContext(`beginRun('${mode}')`, begin);
+  const expected = campaign.createRun(data, mode, 0, 'normal', 73);
+  if (mode !== 'campaign') assert.ok(campaign.validScoreId(started.scoreId));
+  else assert.equal(started.scoreId, undefined);
+  delete started.scoreId;
+  assert.deepEqual(started, expected, 'Score identity does not consume gameplay randomness');
+}
+for (const mode of ['endless', 'madness']) {
+  const legacy = JSON.parse(snapshots.get(mode));
+  delete legacy.run.scoreId;
+  legacy.available = false;
+  const original = JSON.stringify(legacy);
+  stored.set(key(mode), original);
+  context.run = null;
+  writable = false;
+  await call(`resumeSaved('${mode}')`);
+  assert.equal(notices.at(-1).title, 'Save could not be opened');
+  assert.equal(context.screen, 'loading', 'Do not expose a result with an unpersisted identity');
+  assert.equal(stored.get(key(mode)), original);
+  writable = true;
+  loadsFail = 'audio';
+  await call(`resumeSaved('${mode}')`);
+  assert.equal(notices.at(-1).title, 'Save could not be opened');
+  const recovered = JSON.parse(stored.get(key(mode))),
+    scoreId = recovered.run.scoreId;
+  assert.ok(campaign.validScoreId(scoreId));
+  assert.equal(recovered.available, true, 'Interrupted downloads keep the migrated save offered');
+  assert.equal(recovered.state, legacy.state);
+  delete recovered.run.scoreId;
+  assert.deepEqual(recovered.run, legacy.run, 'Identity migration changes no gameplay metadata');
+  loadsFail = false;
+  context.run = null;
+  context.screen = 'play';
+  await call(`chooseMode('${mode}')`);
+  assert.equal(context.screen, 'continue');
+  assert.equal(JSON.parse(stored.get(key(mode))).available, false);
+  await controls.find((b) => b.text === 'YES').action();
+  assert.equal(context.screen, 'paused');
+  assert.equal(context.run.scoreId, scoreId, 'Reopening reuses the persisted result identity');
+  call('save()');
+  assert.equal(JSON.parse(stored.get(key(mode))).run.scoreId, scoreId);
+  for (const invalid of ['', null, 42, 'not-a-uuid'])
+    assert.equal(campaign.validRun(data, { ...legacy.run, scoreId: invalid }), false);
+  stored.set(key(mode), snapshots.get(mode));
+}
 for (const mode of campaign.modes) {
   context.screen = 'play';
   await call(`chooseMode('${mode}')`);
@@ -219,11 +312,14 @@ assert.equal(stored.get(key('endless')), 'null');
 for (const mode of ['campaign', 'madness'])
   assert.equal(stored.get(key(mode)), snapshots.get(mode));
 // Storage failure cannot consume a prompt or rewrite another mode. An asset retry captures its mode.
+stored.set(key('endless'), snapshots.get('endless'));
 writable = false;
-context.screen = 'play';
-await call("chooseMode('madness')");
-assert.equal(context.screen, 'play');
-assert.equal(stored.get(key('madness')), snapshots.get('madness'));
+for (const mode of campaign.modes) {
+  context.screen = 'play';
+  await context.chooseMode(mode);
+  assert.equal(context.screen, 'play', 'A failed prompt must not expose a new start over the save');
+  assert.equal(stored.get(key(mode)), snapshots.get(mode));
+}
 writable = true;
 loadsFail = 'artwork';
 await call("chooseMode('madness')");
@@ -383,7 +479,13 @@ for (const [mode, final] of [
   context.run = null;
   await call(`resumeSaved('${mode}')`);
   assert.equal(context.screen, 'result', 'No repeated victory drain or extra gameplay tick');
-  assert.deepEqual(JSON.parse(stored.get(key(mode))), JSON.parse(saved));
+  const reopened = JSON.parse(stored.get(key(mode))),
+    expected = JSON.parse(saved);
+  if (mode !== 'campaign') {
+    assert.ok(campaign.validScoreId(reopened.run.scoreId));
+    expected.run.scoreId = reopened.run.scoreId;
+  }
+  assert.deepEqual(reopened, expected);
   if (final) {
     writable = false;
     call('finishRun()');

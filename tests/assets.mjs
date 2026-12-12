@@ -3,8 +3,25 @@ import assert from 'node:assert/strict';
 import { ImageLoader, battleAssets, mapAssets, helpAssets } from '../build/web/assets.mjs';
 import { createRun, prepareDay, equipment } from '../build/web/campaign.mjs';
 import { deviceScene, objectScene, missileScene } from '../web/scene.mjs';
+import { mainAssets, playAssets } from '../build/web/play.mjs';
+import { optionAssets } from '../build/web/options.mjs';
+import { resultAssets, shopAssets } from '../build/web/shop.mjs';
 const data = JSON.parse(fs.readFileSync('build/web/game-data.json'));
 assert.ok(data.art, 'Build must provide packed artwork');
+const worker = fs.readFileSync('build/web/sw.js', 'utf8');
+const offline = new Set(JSON.parse(worker.match(/const FILES=(.*);/)[1]));
+const playable = new Set([
+  'menu_background.png',
+  'font_interface.png',
+  ...mainAssets,
+  ...playAssets,
+  ...optionAssets,
+  ...helpAssets,
+  ...mapAssets,
+  ...shopAssets(data),
+  ...resultAssets,
+]);
+const kinds = data.enemySprites.map((_, i) => i);
 for (const name of mapAssets)
   assert.notEqual(
     data.art[name]?.[0],
@@ -22,9 +39,11 @@ for (const [name, [pack, offset, length]] of Object.entries(data.art)) {
 }
 for (let castle = 0; castle < 12; castle++) {
   const run = prepareDay(data, createRun(data, 'campaign', castle, 'normal', 73));
+  for (const name of battleAssets(data, kinds, run)) playable.add(name);
   for (const item of data.shop.items) {
     run.inventory[item.inventoryIndex] = item.upgradeIndex;
     const names = battleAssets(data, run.config.enemyTypeTable, run);
+    for (const name of names) playable.add(name);
     for (const name of names) assert.ok(data.art[name], `Pack missing ${name}`);
     for (const name of data.fragmentSprites) {
       assert.ok(names.includes(name), `Day must preload debris ${name}`);
@@ -71,6 +90,14 @@ for (let castle = 0; castle < 12; castle++) {
     }
   }
 }
+for (const name of playable) {
+  const [pack] = data.art[name];
+  assert.notEqual(pack, 'extras', `${name} must not pull the unused pack into play`);
+  assert.ok(offline.has(`art/${pack}.pack`), `${name} must be available offline`);
+}
+assert.ok(!offline.has('art/extras.pack'), 'Unused artwork should not delay installation');
+assert.ok(!offline.has('assets/menu_big_button.png'), 'The menu pack already contains the button');
+assert.ok(!fs.readFileSync('build/web/index.html', 'utf8').includes('assets/menu_big_button.png'));
 const requests = [],
   decoded = [],
   assets = new Map();

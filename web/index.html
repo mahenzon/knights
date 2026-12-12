@@ -7,7 +7,6 @@
 <meta name="description" content="Defend your castle, throw attackers, and build your defenses. Play Knights Onrush in your browser or offline.">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" href="./assets/Icon.png"><link rel="stylesheet" href="./style.css">
-<link rel="preload" as="image" href="./assets/menu_big_button.png">
 <title>Knights Onrush</title>
 </head>
 <body>
@@ -30,8 +29,9 @@
       <div id="panel-actions"></div>
     </section>
   </div>
-  <footer><span id="build-label">Knights Onrush</span><span id="offline" role="status">Preparing offline play…</span><button type="button" id="install" hidden>Install app</button><button type="button" id="power" hidden>Battery saver: off</button><button type="button" id="update" hidden>Update game</button><button type="button" id="fullscreen" aria-label="Enter full screen" title="Full screen" hidden>⛶</button></footer>
+  <footer><a href="https://github.com/mahenzon/knights" target="_blank" rel="noopener noreferrer"><span id="build-label">Source on GitHub</span></a><span id="offline" role="status">Preparing offline play…</span><button type="button" id="install" hidden>Install app</button><button type="button" id="power" hidden>Battery saver: off</button><button type="button" id="update" hidden>Update game</button><button type="button" id="fullscreen" aria-label="Enter full screen" title="Full screen" hidden>⛶</button></footer>
   <p id="notice" role="status"></p>
+  <p id="save-warning" role="alert" hidden>Couldn’t access saved progress. Check browser storage and try again before closing the game.</p>
 </main>
 <dialog id="install-dialog" aria-labelledby="install-title" aria-describedby="install-steps">
   <h2 id="install-title">Play as an app</h2>

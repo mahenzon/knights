@@ -131,6 +131,8 @@ for (const screen of ['paused', 'result']) {
       },
     });
     transition.context.core.step = () => {};
+    transition.context.core.battle_time = () => 1;
+    transition.context.core.battle_status = () => 1;
     vm.runInContext(section('function tick()', 'function save()'), transition.context);
     vm.runInContext('tick()', transition.context);
   } else {
