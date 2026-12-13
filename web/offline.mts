@@ -4,7 +4,17 @@ export function watchUpdates(
   registration: ServiceWorkerRegistration,
   offer: (waiting: boolean) => void,
 ) {
-  const refresh = () => offer(Boolean(registration.waiting));
+  let checking = false,
+    pendingReconnect = false,
+    lastCheck = -Infinity;
+  const refresh = () => {
+    offer(Boolean(registration.waiting));
+    if (registration.waiting) pendingReconnect = false;
+    if (pendingReconnect && !checking && !registration.installing) {
+      pendingReconnect = false;
+      void check(true);
+    }
+  };
   const observe = () => {
     const worker = registration.installing ?? registration.waiting;
     worker?.addEventListener('statechange', refresh);
@@ -13,10 +23,13 @@ export function watchUpdates(
   registration.onupdatefound = observe;
   observe();
 
-  let checking = false,
-    lastCheck = -Infinity;
-  return async (reconnected = false) => {
-    if (checking || !registration.active || registration.installing || registration.waiting) return;
+  async function check(reconnected = false) {
+    if (!registration.active || registration.waiting) return;
+    if (checking || registration.installing) {
+      // An online event can arrive before the interrupted request has failed.
+      pendingReconnect ||= reconnected;
+      return;
+    }
     const now = performance.now();
     if (!reconnected && now - lastCheck < 5 * 60_000) return;
     checking = true;
@@ -29,7 +42,8 @@ export function watchUpdates(
       checking = false;
       refresh();
     }
-  };
+  }
+  return check;
 }
 
 // Do not reload on a late controller change after an unsuccessful attempt.
@@ -38,8 +52,12 @@ export function activateUpdate(container: ServiceWorkerContainer, worker: Servic
     const cleanup = () => {
       clearTimeout(timer);
       container.removeEventListener('controllerchange', changed);
+      worker.removeEventListener('statechange', changed);
     };
     const changed = () => {
+      // Safari can switch controllers before activation finishes. Reloading then
+      // can leave the next page waiting for a state change it will never see.
+      if (container.controller !== worker || worker.state !== 'activated') return;
       cleanup();
       resolve();
     };
@@ -48,6 +66,7 @@ export function activateUpdate(container: ServiceWorkerContainer, worker: Servic
       reject(new Error('Update activation timed out'));
     }, 15_000);
     container.addEventListener('controllerchange', changed);
+    worker.addEventListener('statechange', changed);
     try {
       worker.postMessage({ type: 'activate-update' });
     } catch (error) {
@@ -150,6 +169,16 @@ export function waitForOfflineReady(
       }
     };
     container.addEventListener('message', message);
+    // Older clients reload on controllerchange. A stale "activating" controller
+    // can still verify its cache. Use the same bounded status check as usual.
+    if (
+      registration.active?.state === 'activating' &&
+      registration.active === container.controller
+    ) {
+      active = registration.active;
+      request(active, 'status');
+      return;
+    }
     void waitForActiveWorker(registration).then((worker) => {
       active = worker;
       if (incomplete.has(worker)) repair(worker);

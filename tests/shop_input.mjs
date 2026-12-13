@@ -240,10 +240,17 @@ for (const screen of [
   assert.equal(crossed.context.pressedButton, 1);
   crossed.overlay.onpointerup(pointer(300, 185));
   crossed.overlay.children[1].onclick(pointer(300, 185));
-  assert.deepEqual(actions, ['YES'], `${screen}: release-point retargeting acts once`);
   crossed.overlay.onpointerdown(pointer(100, 100));
   crossed.overlay.onpointerup(pointer(180, 185));
-  assert.deepEqual(actions, ['YES', 'NO'], `${screen}: control routing uses release position`);
+  if (screen === 'continue') {
+    crossed.overlay.onpointerdown(pointer(300, 185));
+    crossed.overlay.onpointerup(pointer(180, 185));
+    crossed.overlay.children[0].onclick(pointer(180, 185));
+    assert.deepEqual(actions, [], 'Dragging across Continue must not answer or discard a save');
+    click(crossed.overlay, crossed.overlay.children[1], pointer(300, 185));
+    click(crossed.overlay, crossed.overlay.children[0], pointer(180, 185));
+  }
+  assert.deepEqual(actions, ['YES', 'NO'], `${screen}: each valid press acts once`);
   for (const event of [{ ...pointer(180, 185), target: { closest: () => ({}) } }]) {
     crossed.overlay.onpointerdown(event);
     crossed.overlay.onpointerup(event);

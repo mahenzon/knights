@@ -89,6 +89,12 @@ for (const phase of ['battle', 'failed', 'menu']) {
   );
   requests.length = 0;
   const screen = context.screen;
+  context.screen = 'restoring';
+  await controls['#update'].onclick();
+  assert.deepEqual(requests, [], 'Updates must wait for a restore or its retry panel');
+  assert.equal(reloads, 0);
+  context.dismiss();
+  context.screen = screen;
   if (phase === 'failed' || phase === 'menu') {
     context.screen = phase === 'failed' ? 'result' : 'continue';
     await controls['#update'].onclick();
@@ -136,15 +142,23 @@ for (const phase of ['battle', 'failed', 'menu']) {
 mock.timers.enable({ apis: ['setTimeout'] });
 try {
   const container = new EventTarget();
-  const stalled = assert.rejects(
-    offline.activateUpdate(container, { postMessage() {} }),
-    /timed out/,
-  );
+  const worker = Object.assign(new EventTarget(), { state: 'installed', postMessage() {} });
+  const stalled = assert.rejects(offline.activateUpdate(container, worker), /timed out/);
   mock.timers.tick(15_000);
   await stalled;
-  const retry = offline.activateUpdate(container, { postMessage() {} });
+  let reloaded = false;
+  const retry = offline.activateUpdate(container, worker).then(() => {
+    reloaded = true;
+  });
+  container.controller = worker;
+  worker.state = 'activating';
   container.dispatchEvent(new Event('controllerchange'));
+  await Promise.resolve();
+  assert.equal(reloaded, false, 'Safari can change controllers before activation finishes');
+  worker.state = 'activated';
+  worker.dispatchEvent(new Event('statechange'));
   await retry;
+  assert.equal(reloaded, true);
 } finally {
   mock.timers.reset();
 }
@@ -184,9 +198,40 @@ assert.equal(checks, 2, 'Reconnect retries a failed update and foreground checks
 const next = Object.assign(new EventTarget(), { state: 'installing' });
 registration.installing = next;
 registration.onupdatefound();
+await check(true);
 registration.installing = null;
 registration.waiting = next;
 next.state = 'installed';
 next.dispatchEvent(new Event('statechange'));
 assert.equal(offered, true, 'A later update is offered without a reload');
+registration.waiting = null;
+next.state = 'activated';
+next.dispatchEvent(new Event('statechange'));
+assert.equal(checks, 2, 'A successful installation clears any pending reconnect');
+
+const interrupted = Object.assign(new EventTarget(), { state: 'installing' });
+registration.installing = interrupted;
+registration.onupdatefound();
+await check(true);
+await check(true);
+assert.equal(checks, 2, 'Do not start overlapping downloads');
+registration.installing = null;
+interrupted.state = 'redundant';
+interrupted.dispatchEvent(new Event('statechange'));
+await Promise.resolve();
+assert.equal(checks, 3, 'A reconnect during a failed installation triggers exactly one retry');
+
+const pending = Promise.withResolvers();
+registration.update = async () => {
+  checks++;
+  await pending.promise;
+};
+const running = check(true);
+await check(true);
+await check(true);
+assert.equal(checks, 4);
+pending.reject(Error('Lost connection while checking'));
+await running;
+await new Promise(setImmediate);
+assert.equal(checks, 5, 'A pending check retries once, even when the retry also fails');
 console.log('Update: failed battle/defeat saves block activation; retry and menu update succeed.');

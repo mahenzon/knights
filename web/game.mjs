@@ -454,7 +454,8 @@ function playMenu(restore = false) {
   menuClock.start();
   if (!restore) sound('menu_buble_open.wav', true);
 }
-function closeContinue() {
+function declineContinue(mode) {
+  if (!retireSave(mode)) return;
   if (continueBackdrop !== 'map') {
     playMenu(true);
     return;
@@ -475,19 +476,25 @@ async function chooseMode(mode) {
     if (mode !== 'campaign') beginRun(mode);
     return;
   }
-  if (
-    !storageSet(`${SAVE_KEY}-${mode}`, JSON.stringify({ ...JSON.parse(saved), available: false }))
-  ) {
-    if (mode === 'campaign') playMenu(true);
-    return;
-  }
+  // A mobile window can disappear while the question is still on screen.
+  // Leave the checkpoint untouched until the player explicitly declines it.
   continueBackdrop = screen;
   hidePanels();
   screen = 'continue';
   continueMotion = new PurchaseMotion();
   castleControls([
-    { text: 'NO', rect: [125, 160, 115, 61], action: closeContinue },
-    { text: 'YES', rect: [252, 160, 115, 61], action: () => resumeSaved(mode) },
+    {
+      text: 'NO',
+      label: 'No, discard this saved run',
+      rect: [125, 160, 115, 61],
+      action: () => declineContinue(mode),
+    },
+    {
+      text: 'YES',
+      label: 'Yes, continue this saved run',
+      rect: [252, 160, 115, 61],
+      action: () => resumeSaved(mode),
+    },
   ]);
   menuClock.start();
   sound('menu_buble_open.wav', true);
@@ -698,8 +705,11 @@ function readRunSave(mode) {
   return savedMode(legacy) === mode ? legacy : null;
 }
 function clearRunSave() {
+  return retireSave(run.mode);
+}
+function retireSave(mode) {
   // A tombstone prevents the retained legacy checkpoint from becoming available again.
-  return storageSet(`${SAVE_KEY}-${run.mode}`, 'null');
+  return storageSet(`${SAVE_KEY}-${mode}`, 'null');
 }
 function finishRun() {
   const campaign = run.mode === 'campaign';
@@ -929,8 +939,9 @@ function castleControls(buttons) {
     if (index >= 0) buttons[index].highlighted = false;
     pressedButton = buttons.findIndex((button) => button.highlighted);
     render();
-    // A shop swipe ending over EXIT must not leave the shop.
-    if (index >= 0 && (!shopMode || index === downButton)) {
+    // A swipe must not exit the shop or discard a saved run.
+    const requirePress = shopMode || view === 'continue';
+    if (index >= 0 && (!requirePress || index === downButton)) {
       sound('menu_click_button.wav', true);
       buttons[index].action();
     } else if (selectItem) {
@@ -1165,7 +1176,7 @@ function encodeSnapshot(bytes) {
 }
 async function resumeSaved(mode) {
   hidePanels();
-  screen = 'loading';
+  screen = 'restoring';
   prepareAudio('game');
   show('Restoring your castle…', 'Opening your saved battle.');
   $('#loading').hidden = false;
@@ -1211,8 +1222,8 @@ async function resumeSaved(mode) {
       ((draw[9] === 0) !== (run.phase === 'battle') || (draw[9] === 2) !== (run.phase === 'failed'))
     )
       throw Error('Campaign and battle do not match');
-    // YES has accepted a valid checkpoint. A mobile process can disappear during
-    // the downloads or at the paused screen without a pagehide or rejection.
+    // Migrate old prompt flags and score identities before downloading assets.
+    // Restoring a current checkpoint needs no storage write.
     const needsScoreId = run.mode !== 'campaign' && run.scoreId === undefined;
     if (needsScoreId) run.scoreId = crypto.randomUUID();
     if (saved.available === false || needsScoreId) {
@@ -1254,7 +1265,7 @@ async function resumeSaved(mode) {
     stopAudio();
     show(
       'Save could not be opened',
-      'Your saved data has been kept. You can retry or start a new game.',
+      'Your saved data has been kept. Retry or go back to choose another mode.',
       [
         ['Retry', () => resumeSaved(mode)],
         ['Back', playMenu],
@@ -1497,11 +1508,7 @@ function credits() {
   hidePanels();
   screen = 'credits';
   creditsMotion = new CreditsMotion();
-  const actions = [
-    toMenu,
-    () => window.open('http://imoregames.com', '_blank', 'noopener,noreferrer'),
-  ];
-  castleControls(creditsControls.map((button, i) => ({ ...button, action: actions[i] })));
+  castleControls(creditsControls.map((button) => ({ ...button, action: toMenu })));
   $('#castle-ui').setAttribute(
     'aria-label',
     'Credits. Moregames Entertainment 2009. Art and Design: Andrey Kovalchuk. Programming: Pavel Kupriyanov. Sound: Strategic Music Studio. Music: Michael Kotov.',
@@ -1819,7 +1826,12 @@ function render() {
     }
     const motion = screen === 'play' ? playMotion : continueMotion;
     if (screen === 'continue')
-      menuCommands(dialogScene('  Saved game detected.\n   Load and continue?', motion));
+      menuCommands(
+        dialogScene(
+          '  Saved game detected.\n   Load and continue?\n  NO discards this run.',
+          motion,
+        ),
+      );
     castleButtons.forEach((button) => {
       menuCommands(buttonScene(button, button.highlighted, motion));
     });
@@ -1840,7 +1852,7 @@ function render() {
     });
     return;
   }
-  if (screen === 'loading') {
+  if (screen === 'loading' || screen === 'restoring') {
     image('menu_background.png', 0, 0, 480, 320);
     return;
   }
@@ -2106,6 +2118,7 @@ function resumeAudioOnGesture() {
     !settings.muted &&
     [
       'loading',
+      'restoring',
       'menu',
       'play',
       'continue',
@@ -2242,7 +2255,11 @@ async function downloadOffline() {
     let activating = false;
     update.onclick = appUpdate.onclick = async () => {
       if (activating) return;
-      if (screen === 'continue' || (screen === 'result' && run?.phase === 'failed')) {
+      if (
+        screen === 'continue' ||
+        screen === 'restoring' ||
+        (screen === 'result' && run?.phase === 'failed')
+      ) {
         const prompt = 'Finish this prompt before updating the game.';
         message(prompt);
         setTimeout(() => {
@@ -2379,7 +2396,7 @@ async function boot() {
 }
 async function loadBattleImages(kinds, dayRun) {
   await loadImages(battleAssets(data, kinds, dayRun));
-  if (screen === 'loading' && settings.sound && !previewMuted) {
+  if ((screen === 'loading' || screen === 'restoring') && settings.sound && !previewMuted) {
     $('#panel-text').textContent = 'Getting music and sounds ready…';
     $('#loading').removeAttribute('value');
   }

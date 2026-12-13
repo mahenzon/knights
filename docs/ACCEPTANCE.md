@@ -1,4 +1,22 @@
-# Restoration acceptance — 17 October 2026
+# Restoration acceptance
+
+## Launch fixes checked locally on 13 December 2026
+
+Build `61321ebea46c3d26` passed the offline Chrome campaign on all three
+difficulties (579 days and 102 reloads). A local upgrade from the published
+`f3ec2aa` build preserved a paused battle and resumed offline with audio in
+Chrome. The release includes the same artwork, sounds, icons and game engine.
+All 103 offline hashes matched.
+
+The [recovery test](../tests/browser/recovery.mjs) covers missing startup
+modules, Reset, closing Continue without answering, a storage failure during
+save migration, early reconnect and an update during recovery. Safari on
+iPhone 16 Pro and iPad Pro 11-inch simulators (26.2) passed these checks
+and upgrades from the previous release, including delayed activation.
+The Safari checks used muted browser tabs and simulated network failures.
+They leave [installed and physical-device checks](DEVICE-TESTING.md) open.
+
+## Restoration baseline from 17 October 2026
 
 **In progress. Do not label this a finished1:1 restoration or begin HD yet.**
 This records the established behavior and remaining acceptance checks. Test
@@ -24,7 +42,7 @@ deliberate browser adaptations and unresolved remake reports. The optional
 | --- | --- | --- |
 | Completable campaign | All 193 days across 12 castles on each difficulty passed in offline Chrome with 102 reloads. A separate Wasm run completed all 579 days with one contact, on-screen coordinates and 140 earned purchases. | Physical touch playthrough and human difficulty. Both runs use automated input and seed 73. |
 | Stable Endless/Madness | All60,000 progression transitions,48 natural battle/results, five-minute soaks and full hard/day10000 soaks (50044s/50079s); bounded memory, finite state and replay. | Sustained phone temperature, battery and real-device crash checks. |
-| Working original controls | Native layout/animation fixtures; desktop/touch event ordering across10 panels; browser navigation through Options/Credits/Play/map/Help/scores/pause/shop/results. User confirms Galaxy Options→Done, purchase confirmations, pause menu, removed bottom bar and Help. | Complete physical-device acceptance remains. OpenFeint is discontinued; Global explains this and local scores work. Historical Visit opens its original URL, now a parked domain. |
+| Working original controls | Native layout/animation fixtures; desktop/touch event ordering across10 panels; browser navigation through Options/Credits/Play/map/Help/scores/pause/shop/results. User confirms Galaxy Options→Done, purchase confirmations, pause menu, removed bottom bar and Help. | Complete physical-device acceptance remains. OpenFeint is discontinued; Global explains this and local scores work. The credits omit the retired site and Visit button. |
 | Original battlefield and sound | Native actor/weapon/effect traces plus528 combined scenes; original artwork,4 OST tracks. Ordered actor, weapon and sacrifice audio requests match native fixtures, including repeated events. Browser decoding/order and Resume-click regressions pass. Random-call scheduling matches2,160 world frames and88 enemy initializers; shared setup/scenery/combat sequence matches five two-day sessions/4,500frames. Background pause/save and muted development checks pass. | Historical OS sound mixing; exact historical RNG algorithm/session seeding and tie sorting; unspecified old GPU shake-edge behavior. No claim of framebuffer equality. |
 | Installable static browser game |116 files/~23.1MiB; no emulator/backend/runtime npm dependencies. Browser server-off reload, Help, battle, music/ranges and update-recovery checks passed. Galaxy S24 Ultra/Chrome installation and installed-icon airplane-mode relaunch confirmed by user after closing Chrome and the app: music/gameplay work, no browser chrome or system status bar. Earlier shortcut saved-battle resume also passed. | iOS installed airplane-mode/audio and iPhone acceptance; iPad gesture/Help fixes require retest. Latest ordinary-browser report has no media card; installed-app follow-up remains open. A stable HTTPS origin is needed for lasting saves/install identity. |
 
@@ -187,10 +205,10 @@ server-off reload starts a cached campaign battle and supports Pause/Options/Don
 Physical-device acceptance and the other limits above remain open; this is not
 full1:1 certification.
 
-Save lifecycle now matches the original three independent mode slots and consumed
-continue offers. NO keeps the existing map/Play presentation; the submenu is
-still drawn behind its dialog. Native serialized-state and UI probes confirm
-purchased inventory/result resume and Done-only castle unlock. Browser v2/v3
+Each mode has an independent save slot. An unanswered Continue prompt survives
+a restart. NO retires only that mode and preserves the map or Play presentation.
+Native serialized-state and UI probes confirm purchased inventory, result
+resume and Done-only castle unlock. Browser v2/v3
 shared saves are retained, with per-mode overrides preventing stale revival.
 Pending defeat is retired before results. Production regression and muted
 server-off save/resume checks pass. See
@@ -249,26 +267,19 @@ saved battle; after retry, closing the last old window activated the new
 version, which also reopened offline and resumed the checkpoint. This verifies
 service-worker behavior, not physical Android WebAPK shell update timing.
 
-Twelve additional native options-file round trips into fresh runtimes establish
-saved-dialog availability after prompt-open/NO and graceful termination. Current
-browser reload behavior matches those normal closures. Immediate browser
-persistence differs from original Endless/Madness abrupt process loss, where
-the offer can return if no later options save occurred. This is an explicit
-platform-lifecycle limit; see [evidence](../research/save-prompt-lifecycle-notes.md).
+Twelve native options-file round trips establish how the original game
+[consumed save offers](../research/save-prompt-lifecycle-notes.md). The web
+version keeps unanswered offers and reoffers surviving checkpoints from older
+clients. Explicit NO still dismisses the prompt and retires that mode.
 
-Failed resume downloads now restore availability of the validated checkpoint.
-Previously its bytes survived, but closing the page after the failure left the
-original one-shot offer consumed and prevented ordinary recovery on reopening.
-Artwork, audio and result-art failures are covered across all three modes;
-normal successful loads and NO still match the original availability rules.
-Metadata/battle consistency is checked before downloading, so a mismatched
-checkpoint is not mistaken for a temporary connection problem. This recovery
-is a browser adaptation for resources that the original app carried locally.
-A real local browser test returned503 for required Madness artwork, closed
-without Retry, reopened at the same origin and restored day1 at82seconds/300HP.
-See recovery receipt (local `artifacts/resume-recovery-browser.json`). Storage still
-must accept writes for availability to survive closure; the existing storage
-warning remains in place when it cannot.
+Failed restore downloads leave the checkpoint available. Artwork, audio and
+result-art failures are covered across all three modes. Metadata and battle
+state must agree before downloads start. The earlier real browser test
+returned HTTP 503 for required Madness artwork, closed without Retry and
+restored day 1 at 82 seconds and 300 HP on reopening. See the local receipt
+`artifacts/resume-recovery-browser.json`. Legacy migrations require a successful
+write. A failed migration keeps the original checkpoint and blocks Update game
+until the player retries or goes back.
 
 Responsive browser checks now cover six observed CSS viewports:360×800,
 800×360,414×895,895×414,768×1024 and1024×768. The playfield retains3:2,

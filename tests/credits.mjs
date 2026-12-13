@@ -7,14 +7,16 @@ const motion = new CreditsMotion(() => 1 / 5);
 assert.deepEqual(motion.scales, native.initial);
 assert.deepEqual(
   creditsControls,
-  native.controls.map(({ text, rect }) => ({ text, rect })),
+  native.controls.filter(({ text }) => text !== 'Visit').map(({ text, rect }) => ({ text, rect })),
 );
 for (const frame of native.frames) {
   motion.step();
   assert.deepEqual(motion.scales, frame.scales);
   assert.deepEqual(
     creditsScene(motion.scales),
-    frame.draws.map(({ frame, radians, ...command }) => command),
+    frame.draws
+      .filter(({ text }) => text !== 'http://imoregames.com')
+      .map(({ frame, radians, ...command }) => command),
   );
 }
 assert.equal(motion.active, false, 'idle credits stop requesting animation frames');
@@ -55,5 +57,5 @@ for (const screen of ['menu', 'credits', 'help']) {
   assert.equal(audio, 1, 'returning to Main/Help/Credits can resume menu music');
 }
 console.log(
-  'Credits: original names, wording, colors, buttons and 180 native entrance frames match.',
+  'Credits: names and 180 native entrance frames match without the retired site or Visit button.',
 );

@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { defend } from '../helpers/defend.mjs';
 
 const suite = process.argv[2] ?? 'update';
-if (!['update', 'campaign'].includes(suite)) throw Error('Expected update or campaign');
+if (!['update', 'campaign', 'recovery'].includes(suite))
+  throw Error('Expected update, campaign or recovery');
 const chrome =
   process.env.CHROME_BIN ||
   (process.platform === 'darwin'
@@ -62,9 +63,10 @@ function makeRelease(tag) {
   return (file) => modified.get(file) ?? (files.includes(file) ? build(file) : undefined);
 }
 
-let release = suite === 'campaign' ? 'initial' : 'previous';
+let release = suite === 'update' ? 'previous' : 'initial';
 let content = makeRelease(release);
 const finished = Promise.withResolvers();
+const stalledRequest = Promise.withResolvers();
 const server = createServer((req, res) => {
   const { pathname: path, searchParams } = new URL(req.url, 'http://127.0.0.1');
   res.setHeader('Cache-Control', 'no-store');
@@ -97,16 +99,29 @@ const server = createServer((req, res) => {
     });
     return;
   }
+  if (path === '/stalled' && suite === 'recovery')
+    return stalledRequest.promise.then(() => reply(204));
   if (path === '/release' && req.method === 'POST') {
     const next = searchParams.get('v');
-    if (!['initial', 'interrupted', 'ready', 'offline', 'next'].includes(next)) return reply(400);
+    if (
+      !['initial', 'interrupted', 'ready', 'offline', 'next', 'entry', 'dependency'].includes(next)
+    )
+      return reply(400);
     release = next;
     // The failed download and the retry serve byte-identical workers.
     if (release !== 'offline') content = makeRelease(release === 'interrupted' ? 'ready' : release);
+    if (suite === 'recovery' && release === 'ready') stalledRequest.promise.then((fail) => fail());
     return reply(204);
   }
   if (!path.startsWith('/game/')) return reply(404);
   const file = path.slice(6) || 'index.html';
+  if (
+    (release === 'entry' && file === 'game.mjs') ||
+    (release === 'dependency' && file === 'offline.mjs')
+  )
+    return reply(503);
+  if (suite === 'recovery' && release === 'interrupted' && file === 'index.html')
+    return stalledRequest.resolve(() => reply(503));
   if (release === 'offline' || (release === 'interrupted' && file === 'index.html'))
     return reply(503);
   res.setHeader('Content-Type', types[extname(file)] ?? 'application/octet-stream');

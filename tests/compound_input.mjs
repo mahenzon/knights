@@ -130,7 +130,7 @@ function fixture(sample) {
       },
     });
     vm.runInContext(
-      `function render() { ${section("  if (screen === 'result' || screen === 'shop') {", "  if (screen === 'loading') {")} }`,
+      `function render() { ${section("  if (screen === 'result' || screen === 'shop') {", "  if (screen === 'loading'")} }`,
       context,
     );
   }

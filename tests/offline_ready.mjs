@@ -85,6 +85,17 @@ try {
   await duringActivation;
   activating.clean();
 
+  // Safari can keep reporting "activating" in a page reloaded by an older client.
+  const reloaded = fixture('activated');
+  reloaded.container.controller = reloaded.worker;
+  reloaded.worker.state = 'activating';
+  const reopening = reloaded.wait();
+  await flush();
+  assert.deepEqual(reloaded.worker.sent, [{ type: 'status' }]);
+  reloaded.message({ type: 'offline-ready' });
+  await reopening;
+  reloaded.clean();
+
   const compatible = fixture('activated');
   compatible.worker.reply = () => compatible.message({ type: 'offline-ready' });
   await compatible.wait();

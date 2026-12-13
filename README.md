@@ -43,7 +43,9 @@ Installed offline play with sound has been checked on Android. iPhone and iPad o
 
 Your progress saves automatically in this browser on this device. Campaign, Endless Siege, and Madness each keep their own saved run.
 
-If you choose **YES** to continue and the app closes while loading or waiting for **Resume**, open the same mode again to pick up your save. If a storage warning appears, keep the game open, check the device’s free space and browser storage permissions, then retry.
+If you close the game at the Continue prompt, while loading, or before tapping **Resume**, open the same mode to pick up your save. **NO** discards that mode’s saved run. After an update you may see a run that an older version stopped offering. Choose **YES** to recover it.
+
+If a storage warning appears, keep the game open, check free space and browser storage permissions, then retry. **Options → Reset** clears map progress and resets the difficulty and orientation. It keeps saved runs and scores.
 
 Only one game tab or installed window can run at a time. This keeps an older window from overwriting your progress. If another window is open, close it and retry here. Use a current browser; the game will explain if this protection is unavailable.
 

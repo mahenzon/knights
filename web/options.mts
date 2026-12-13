@@ -59,7 +59,7 @@ export function optionButtons(inGame: boolean) {
 
 export const optionConfirmations = {
   cheat: '   This will unlock all\n      levels.\n      Are you sure?',
-  reset: '   This will reset ALL game\n    data.\n      Are you sure?',
+  reset: '  Reset map, difficulty\n   and orientation?\n Saves and scores stay.',
 };
 
 export function optionScene(state: OptionState): MenuCommand[] {

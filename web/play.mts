@@ -64,10 +64,7 @@ export const helpControls = [
   ...Array.from({ length: 5 }, (_, i) => ({ text: '', rect: [5, 53 + i * 47, 60, 46] })),
 ];
 
-export const creditsControls = [
-  { text: 'Done', rect: [25, 265, 100, 48] },
-  { text: 'Visit', rect: [340, 265, 100, 48] },
-];
+export const creditsControls = [{ text: 'Done', rect: [25, 265, 100, 48] }];
 
 export class CreditsMotion {
   scales: number[];
@@ -90,7 +87,6 @@ export class CreditsMotion {
 export function creditsScene(scales: number[]): MenuCommand[] {
   const rows: [string, number, number, number, number[]][] = [
     ['Moregames Entertainment 2009', 230, 10, 0, [255, 255, 255]],
-    ['http://imoregames.com', 230, 30, 0, [115, 215, 255]],
     ['Art and Design:', 110, 65, 1, [255, 255, 255]],
     ['Andrey Kovalchuk', 110, 85, 1, [255, 255, 100]],
     ['Programming:', 370, 65, 1, [255, 255, 255]],
@@ -184,7 +180,8 @@ export const pauseShade: MenuCommand = {
 export function savedMode(raw: string | null): string | null {
   try {
     const saved = JSON.parse(raw ?? 'null');
-    if (saved?.available === false) return null;
+    // Older builds also wrote available:false for unanswered prompts.
+    // Offer surviving runs again. Explicit declines now store JSON null.
     if (
       saved?.version === 3 &&
       saved.run?.phase !== 'failed' &&

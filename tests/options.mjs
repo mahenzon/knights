@@ -33,6 +33,7 @@ for (const input of native.inputs) {
     `native input ${input.function} at ${input.point}`,
   );
 }
+const resetMessage = '  Reset map, difficulty\n   and orientation?\n Saves and scores stay.';
 for (const dialog of native.dialogs) {
   const motion = new PurchaseMotion();
   for (const frame of dialog.frames) {
@@ -43,7 +44,11 @@ for (const dialog of native.dialogs) {
         ...buttonScene({ text: 'NO', rect: [125, 160, 115, 61] }, false, motion),
         ...buttonScene({ text: 'YES', rect: [252, 160, 115, 61] }, false, motion),
       ],
-      frame.draws,
+      frame.draws.map((draw) =>
+        dialog.kind === 2 && draw.text?.includes('reset ALL')
+          ? { ...draw, text: resetMessage }
+          : draw,
+      ),
     );
   }
 }
@@ -76,5 +81,5 @@ assert.ok(
   'Options must not download the large extras pack',
 );
 console.log(
-  'Options: 6 original scenes, 46 input boundaries and 90 confirmation frames match native execution.',
+  'Options: 6 scenes, 46 input boundaries and 90 confirmation frames pass with clarified Reset text.',
 );

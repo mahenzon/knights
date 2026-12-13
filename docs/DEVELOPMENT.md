@@ -42,7 +42,7 @@ computer. Phone validation is covered by the [physical-device checks](DEVICE-TES
 | `npm run typecheck` | Check TypeScript without writing output |
 | `npm test` | Run Rust, Node/Wasm regressions with focused fixtures, and Python tests against the last build |
 | `npm run test:native` | Run optional exhaustive native replays against the last build; requires local research captures |
-| `npm run test:browser` | Check offline upgrades and complete all three campaigns in headless Chrome against the last build |
+| `npm run test:browser` | Check startup, save recovery and offline upgrades, then complete all three campaigns in headless Chrome |
 | `npm run test:campaign` | Complete every castle at all difficulties using one contact and only on-screen coordinates in Wasm |
 
 Build first with `npm run build`. The browser tests use temporary profiles and
@@ -201,7 +201,7 @@ One streaming media element handles the OST. A failed HTTP response before metad
 
 `web/options.mts` reproduces six native draw states,46 input-boundary cases and90 confirmation animation frames from `research/probe_options.py`. The music slider uses `(x−70)/290`, and its artwork starts at `45+290×volume`. Options artwork is included in the existing menu pack and preloaded at boot. Controls have keyboard/screen-reader equivalents. No animation loop remains active after entrance or confirmation settles.
 
-The original offers difficulty, Reverse Orientation (Siege mode), Mute Music and music volume. Done returns directly to gameplay when opened from Pause; Cheat and Reset are absent there. Orientation changes affect the next Siege/Madness day, while difficulty updates the player's run and subsequent setup. Both preferences persist across reload. Native Cheat marks every castle completed/open; native Reset clears those flags except the first open castle, resets difficulty/orientation, and preserves scores. Both use recovered confirmation wording. Existing resumable checkpoints are not deleted by these actions.
+The original offers difficulty, Reverse Orientation (Siege mode), Mute Music and music volume. Done returns directly to gameplay when opened from Pause; Cheat and Reset are absent there. Orientation changes affect the next Siege/Madness day, while difficulty updates the player's run and subsequent setup. Both preferences persist across reload. Native Cheat marks every castle completed/open; native Reset clears those flags except the first open castle, resets difficulty/orientation, and preserves scores. The Reset prompt describes the settings it changes and explains that saved runs and scores are kept.
 
 Music mute pauses only the streaming OST, leaving effects available. Legacy global-mute preferences remain muted after migration and can be released with the native music control. The developer-only footer (`?dev=1`) retains the30FPS battery toggle. URL `mute=1` still suppresses all sound without modifying preferences.
 
@@ -221,7 +221,7 @@ Help pages are unchanged JPEGs in one354,385-byte pack; no direct per-page image
 
 Native `_g_gradient` binds `bottom_podlozhka.png`, verified through original `LoadAndInitLevel`; the older fixture name gradient.png was an inaccurate probe label. HUD now uses the original flipped stretch and draw order, yellow gold/cyan sacrifices, HP thresholds and pause sprites. `tests/hud.mjs` executes the production HUD drawing statements against native commands. Extra day/countdown text appears only with `dev=1`.
 
-`research/probe_credits.py` captures original names, text, colors, controls and180 entrance frames. `CreditsMotion` and `creditsScene` in strict `play.mts` reproduce the three scaled groups, stop when settled/backgrounded and resume on a gesture. Original font aliases share the interface atlas. Visit retains the native http://imoregames.com destination; no external site is loaded automatically.
+`research/probe_credits.py` captures original names, text, colors, controls and180 entrance frames. `CreditsMotion` and `creditsScene` in strict `play.mts` reproduce the three scaled groups, stop when settled/backgrounded and resume on a gesture. Original font aliases share the interface atlas. The web credits omit the parked domain and its Visit button.
 
 Map records use `knights-castle-records` with twelve validated `{last,best}` entries. Campaign Done saves the record before retiring the run and returns to the map. Native star thresholds, captions, button positions and all twelve hints are compared in `tests/native/map.mjs`. Full campaign synthetic coverage includes all193 days across the12 castles on all three difficulties (579 battles); this remains distinct from physical playthrough/balance QA.
 
@@ -585,16 +585,20 @@ the five-minute soaks. This option advances both hard/day10000 battles for their
 full generated duration, replenishing test-only HP, checking deterministic
 snapshots and scenery replay, fixed Wasm memory and final completion.
 
-`tests/save_slots.mjs` covers the production per-mode persistence and original
-continue/Done behavior. New saves use `knights-onrush-save-v2-<mode>`; the old
-shared key is a read-only fallback. Opening the prompt sets `available:false`.
-NO leaves the offer consumed. YES makes a validated checkpoint available again
-before waiting for artwork and audio, so an interrupted load can be retried on
-the next launch. JSON null in the new slot retires that run and prevents fallback
-resurrection. Other mode slots remain unchanged. Browser
-lifecycle autosave/paused restore and preservation through Options remain
-intentional platform adaptations. Native evidence is in
-`research/save-lifecycle-notes.md`.
+`tests/save_slots.mjs` covers per-mode persistence, Continue and Done.
+New saves use `knights-onrush-save-v2-<mode>`. The old shared key is a read-only
+fallback. Opening Continue leaves storage untouched.
+Continue requires a press and release on the same button to avoid accidental
+deletion. NO writes JSON null to that mode before leaving the prompt. A failed
+write keeps the choice open. The null value prevents a retired shared save from
+reappearing.
+Older clients wrote `available:false` for both unanswered and declined prompts.
+Any surviving checkpoint is offered again so the player can choose. YES validates
+the checkpoint and migrates legacy flags or missing score IDs before downloading
+assets. An interrupted or failed restore keeps the checkpoint accessible.
+Other mode slots remain unchanged. Browser lifecycle autosave, paused restore
+and preservation through Options remain intentional platform adaptations.
+See the [native save lifecycle](../research/save-lifecycle-notes.md).
 
 
 ### Battlefield pointer contract and install icons
@@ -666,20 +670,30 @@ selected tracks. See [primary-source media research](../research/media-controls-
 
 The browser can begin downloading a worker during navigation. The game observes
 that installer and later updates, checks on controlled launches and on return
-to the foreground, and retries on reconnect. Foreground checks are limited to
-one every five minutes. Keep the existing worker registration options because
+to the foreground, and retries on reconnect. A reconnect during a check or
+installation queues one retry. A waiting update cancels that retry. Foreground
+checks are limited to one every five minutes. Keep the existing worker registration options because
 changing them can require a network request on the first offline launch after
 upgrading. The worker has no imported scripts.
 
 **Update game** appears only after installation. Browser tabs use the footer.
 Installed and fullscreen windows show it on the main menu. Applying an update
 pauses a running battle and saves before requesting activation. A failed save
-blocks the reload. Continue and defeat prompts must be answered first. A
-failed activation can be retried, and the successful controller change reloads
-once. Closing all game windows also lets a waiting worker activate automatically.
+blocks the reload. Continue, restore errors and defeat prompts must be handled
+first. A failed activation can be retried. Reload once the new worker controls
+the page and has finished activating. Safari can change controllers before
+activation finishes. After an early reload from an older client, the new page
+can still request a cache check from its controller even if Safari reports
+`activating` indefinitely. Closing all game windows also lets a waiting worker
+activate automatically.
 Android WebAPK manifest updates follow Chrome's own schedule.
 
-`tests/update_save.mjs` covers these guards and activation failures.
+`node tests/browser/run.mjs recovery` checks missing entry and dependency modules,
+restart during Continue, Reset, migration failure, update blocking and early reconnect.
+It holds the failed request open until the test signals that connectivity returned.
+
+`tests/update_save.mjs` covers the update guards and activation order.
+`tests/offline_ready.mjs` covers cache verification after an early reload.
 `node tests/browser/run.mjs update` checks automatic activation on close,
 offline resume with audio, an interrupted download, a reconnect retry of the
 same release, and manual activation from both the footer and expanded menu.

@@ -134,8 +134,12 @@ for (const mode of campaign.modes) {
   context.loadBattleImages = () => pending.promise;
   context.screen = 'play';
   await context.chooseMode(mode);
+  assert.equal(stored.get(key(mode)), snapshots.get(mode), 'An unanswered prompt is read-only');
+  context.screen = 'play';
+  await context.chooseMode(mode);
+  assert.equal(context.screen, 'continue', 'A restart at the prompt must offer the same save');
   const opening = controls.find((button) => button.text === 'YES').action();
-  assert.equal(context.screen, 'loading');
+  assert.equal(context.screen, 'restoring');
   assert.equal(savedMode(stored.get(key(mode))), mode, 'Closing during Continue must allow retry');
   assert.equal(JSON.parse(stored.get(key(mode))).state, JSON.parse(snapshots.get(mode)).state);
   pending.resolve();
@@ -202,13 +206,21 @@ for (const mode of ['endless', 'madness']) {
   stored.set(key(mode), original);
   context.run = null;
   writable = false;
-  await call(`resumeSaved('${mode}')`);
+  context.screen = 'play';
+  await context.chooseMode(mode);
+  assert.equal(context.screen, 'continue', 'Old interrupted prompts must still be recoverable');
+  await controls.find((button) => button.text === 'YES').action();
   assert.equal(notices.at(-1).title, 'Save could not be opened');
-  assert.equal(context.screen, 'loading', 'Do not expose a result with an unpersisted identity');
+  assert.equal(context.screen, 'restoring', 'A failed restore must block updates');
   assert.equal(stored.get(key(mode)), original);
+  notices
+    .at(-1)
+    .buttons.find(([label]) => label === 'Back')[1]();
+  await context.chooseMode(mode);
+  assert.equal(context.screen, 'continue', 'Back after a failed migration must offer recovery');
   writable = true;
   loadsFail = 'audio';
-  await call(`resumeSaved('${mode}')`);
+  await controls.find((button) => button.text === 'YES').action();
   assert.equal(notices.at(-1).title, 'Save could not be opened');
   const recovered = JSON.parse(stored.get(key(mode))),
     scoreId = recovered.run.scoreId;
@@ -222,7 +234,7 @@ for (const mode of ['endless', 'madness']) {
   context.screen = 'play';
   await call(`chooseMode('${mode}')`);
   assert.equal(context.screen, 'continue');
-  assert.equal(JSON.parse(stored.get(key(mode))).available, false);
+  assert.equal(JSON.parse(stored.get(key(mode))).available, true);
   await controls.find((b) => b.text === 'YES').action();
   assert.equal(context.screen, 'paused');
   assert.equal(context.run.scoreId, scoreId, 'Reopening reuses the persisted result identity');
@@ -236,7 +248,7 @@ for (const mode of campaign.modes) {
   context.screen = 'play';
   await call(`chooseMode('${mode}')`);
   assert.equal(context.screen, 'continue');
-  assert.equal(savedMode(stored.get(key(mode))), null, 'Opening the prompt consumes availability');
+  assert.equal(savedMode(stored.get(key(mode))), mode, 'Opening the prompt preserves availability');
   assert.equal(JSON.parse(stored.get(key(mode))).state, JSON.parse(snapshots.get(mode)).state);
   await controls.find((b) => b.text === 'YES').action();
   assert.equal(context.screen, 'paused');
@@ -261,11 +273,12 @@ for (const { mode, after_choice, after_no, after_second_choice } of native.no_re
   await call(`chooseMode('${mode}')`);
   const before = starts,
     motion = context.playMotion;
+  await controls.find((b) => b.text === 'NO').action();
   assert.deepEqual(
     campaign.modes.map((m) => Number(savedMode(stored.get(key(m))) !== null)),
-    after_choice.flags,
+    after_no.flags,
   );
-  await controls.find((b) => b.text === 'NO').action();
+  assert.equal(stored.get(key(mode)), 'null');
   assert.equal(context.screen, mode === 'campaign' ? 'map' : 'play');
   assert.equal(starts, before, 'NO only dismisses the original prompt');
   assert.equal(context.playMotion, motion, 'NO does not restart the submenu entrance');
@@ -317,7 +330,11 @@ writable = false;
 for (const mode of campaign.modes) {
   context.screen = 'play';
   await context.chooseMode(mode);
-  assert.equal(context.screen, 'play', 'A failed prompt must not expose a new start over the save');
+  await controls.find((b) => b.text === 'NO').action();
+  assert.equal(context.screen, 'continue', 'A failed decline must keep the prompt open');
+  assert.equal(stored.get(key(mode)), snapshots.get(mode));
+  await controls.find((b) => b.text === 'YES').action();
+  assert.equal(context.screen, 'paused', 'A current checkpoint can be restored without writing');
   assert.equal(stored.get(key(mode)), snapshots.get(mode));
 }
 writable = true;
@@ -413,7 +430,11 @@ for (const original of ui.saved_dialog_backdrops) {
   );
   assert.deepEqual(
     JSON.parse(JSON.stringify(draws)),
-    original.dialog_draws.map(({ frame: _frame, radians: _radians, ...draw }) => draw),
+    original.dialog_draws.map(({ frame: _frame, radians: _radians, ...draw }) =>
+      draw.text?.includes('Load and continue?')
+        ? { ...draw, text: `${draw.text}\n  NO discards this run.` }
+        : draw,
+    ),
   );
   assert.deepEqual(original.before, original.after_no);
 }
@@ -519,5 +540,5 @@ assert.equal(
 );
 assert.equal(stored.get(key('endless')), otherSave);
 console.log(
-  'Original per-mode saves: three live Wasm roundtrips, one-shot YES/NO routing, legacy v2/v3 preservation, isolated retirement, failed storage, asset retry, shop/result resume and Done-only castle unlock.',
+  'Per-mode saves: three live Wasm roundtrips, prompt restart, explicit decline, legacy v2/v3 recovery, failed storage, asset retry, shop/result resume and Done-only castle unlock.',
 );

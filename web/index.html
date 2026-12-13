@@ -41,5 +41,20 @@
   <form method="dialog"><button type="submit" autofocus>Got it</button></form>
 </dialog>
 <script type="module" src="./install.mjs"></script>
-<script type="module" src="./game.mjs"></script>
+<script id="game-module" type="module" src="./game.mjs"></script>
+<script>
+  // Keep recovery outside the module graph. Safari can reuse a failed modulepreload on retry.
+  document.querySelector('#game-module').addEventListener('error', (error) => {
+    console.error('Game modules failed to load', error);
+    document.querySelector('#panel-title').textContent = 'Could not load the game';
+    document.querySelector('#panel-text').textContent = 'Check your connection and try again.';
+    document.querySelector('#loading').hidden = true;
+    document.querySelector('#offline').textContent = '';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Try again';
+    retry.onclick = () => location.reload();
+    document.querySelector('#panel-actions').replaceChildren(retry);
+  });
+</script>
 </body></html>
