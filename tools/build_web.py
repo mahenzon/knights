@@ -57,6 +57,10 @@ def build():
         if name != 'art/extras.pack'
         and (not name.endswith(('.wav', '.mp3')) or name in offline_audio)
     ]
+    # Publish the social preview without adding it to the offline download.
+    preview = 'knights-onrush-v1.jpg'
+    shutil.copy2(ROOT/'web'/preview, OUT/preview)
+    files.append(preview)
     version=hashlib.sha256()
     hashes={}
     for name in offline_files:

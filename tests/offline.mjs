@@ -307,9 +307,13 @@ assert.deepEqual(
   manifest.icons.map((icon) => icon.sizes),
   ['192x192', '512x512'],
 );
-assert.ok(
-  fs.readFileSync('build/web/index.html', 'utf8').includes('href="./apple-touch-icon.png"'),
-);
+const html = fs.readFileSync('build/web/index.html', 'utf8');
+assert.ok(html.includes('href="./apple-touch-icon.png"'));
+const preview = new URL(html.match(/<meta property="og:image" content="([^"]+)"/)[1]);
+assert.equal(preview.origin, 'https://knights.mahenzon.ru');
+const previewPath = preview.pathname.slice(1);
+assert.ok(fs.existsSync(`build/web/${previewPath}`), 'the social preview is published');
+assert.ok(!packed.includes(previewPath), 'the social preview stays out of the offline download');
 console.log(
   'Offline: interrupted and mixed releases reject, updates and retries reuse verified files, subpath launch works.',
 );
