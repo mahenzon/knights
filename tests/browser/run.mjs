@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { defend } from '../helpers/defend.mjs';
 
 const suite = process.argv[2] ?? 'update';
-if (!['update', 'campaign', 'recovery'].includes(suite))
-  throw Error('Expected update, campaign or recovery');
+if (!['update', 'campaign', 'recovery', 'handoff'].includes(suite))
+  throw Error('Expected update, campaign, recovery or handoff');
 const chrome =
   process.env.CHROME_BIN ||
   (process.platform === 'darwin'
@@ -48,6 +48,11 @@ function makeRelease(tag) {
     index = index.replace(
       '</head>',
       `<script>Object.defineProperty(navigator, 'standalone', {value: true})</script></head>`,
+    );
+  if (suite === 'handoff')
+    index = index.replace(
+      '</head>',
+      `<script>if (frameElement?.hasAttribute('data-installed')) Object.defineProperty(navigator, 'standalone', {value: true})</script></head>`,
     );
   modified.set('index.html', index);
   if (suite === 'campaign')

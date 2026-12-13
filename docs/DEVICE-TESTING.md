@@ -14,6 +14,17 @@ physical retest. iPhone testing remains pending. See
 Keep existing installed apps and their site data. A different hostname has
 separate saves and an independent installation.
 
+## Opening the app while the website is still open
+
+1. In Chrome, wait for **Ready offline** on the main menu. Choose **Install app**
+   if available. Leave the website open and launch the knight icon.
+2. Verify that the app reaches **Play** without asking you to close the tab.
+   Start a battle and pause. On a device with shared storage, the old tab
+   should show **Continue in the app**. Close that tab and resume in the app.
+3. Close the app, open the website and resume the same battle. Launch the
+   installed app again. Choose the same mode and verify the last saved battle
+   can be resumed. Record whether the browser and installed app share saves.
+
 ## iPad gesture and Help check: about 1 minute after downloading
 
 1. Open the candidate URL, apply **Update game** if offered, and enter the

@@ -33,7 +33,7 @@ Installation is optional—you can play in a browser tab.
 2. Add the game to your device:
    - **Android:** in Chrome's menu, choose **Install** or **Add to Home screen**.
    - **iPhone or iPad:** in Safari, choose **Share → Add to Home Screen**. Leave **Open as Web App** enabled if offered.
-3. Open the knight icon to play. Once the download is complete, you can play without an internet connection.
+3. Open the knight icon to play. You can leave the installation tab open. Once the download is complete, you can play without an internet connection.
 
 On the installed app's first launch, keep it open and online while **Preparing offline play** downloads the complete game. The main menu appears after that download and the campaign map are ready. Later launches use the downloaded files. Installing the icon alone does not finish this download; a download completed in Safari may not carry over to the installed app.
 
@@ -47,7 +47,9 @@ If you close the game at the Continue prompt, while loading, or before tapping *
 
 If a storage warning appears, keep the game open, check free space and browser storage permissions, then retry. **Options → Reset** clears map progress and resets the difficulty and orientation. It keeps saved runs and scores.
 
-Only one game tab or installed window can run at a time. This keeps an older window from overwriting your progress. If another window is open, close it and retry here. Use a current browser; the game will explain if this protection is unavailable.
+When the app and browser share storage, opening the installed app pauses and saves the browser game. The app opens the main menu. Choose the same mode to resume. The browser tab stops accepting moves so it can’t overwrite your progress.
+
+If the app asks you to check another window, finish any pending prompts there. For a save warning, keep the browser open, check free space and storage permissions, then tap **Try again** in the app. Older tabs may need to be closed once. Some devices keep app and browser saves separate.
 
 For a break, tap **Pause** or press **Escape**. Switching tabs or apps also pauses and saves the battle. Choose **Resume** when you return. **Abort** ends the current run and removes its battle save.
 

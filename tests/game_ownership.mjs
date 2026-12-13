@@ -43,6 +43,13 @@ function tab(locks, failBoot = false) {
       return context.saveWarning;
     },
     navigator: { locks },
+    document: {
+      hidden: false,
+      addEventListener(name, listener) {
+        events.set(name, [listener]);
+      },
+    },
+    clearTimeout,
     SAVE_KEY: 'save',
     SETTINGS_KEY: 'settings',
     core,
@@ -72,6 +79,7 @@ function tab(locks, failBoot = false) {
     message: (text) => notices.push({ text }),
     show: (title, body, actions) => notices.push({ title, body, actions }),
     window: {
+      matchMedia: () => ({ matches: false }),
       addEventListener(name, listener) {
         if (!events.has(name)) events.set(name, []);
         events.get(name).push(listener);
@@ -79,6 +87,8 @@ function tab(locks, failBoot = false) {
     },
     location: { reload: () => reloads++ },
     cancelMenuInput() {},
+    hidePanels() {},
+    render() {},
     pauseScreen() {},
     stopAudio() {},
     async boot() {
@@ -103,6 +113,7 @@ function tab(locks, failBoot = false) {
         'function resumeAudioOnGesture()',
         "document.addEventListener('pointerdown', resumeAudioOnGesture",
       ) +
+      section('function inAppWindow()', 'async function boot()') +
       source.slice(source.indexOf('let saveSession =')),
     context,
   );
@@ -202,6 +213,59 @@ assert.equal(failed.notices.at(-1).title, 'Could not load the game');
 failed.event('pagehide');
 await flush();
 assert.equal(locks.held, false, 'Failed startup still releases ownership on navigation');
+
+// An Android installer tab may be frozen as soon as it is hidden. In either
+// event order, it must be safe to launch the app without messaging that tab.
+for (const hiddenFirst of [true, false]) {
+  const installer = tab(locks);
+  await flush();
+  installer.context.screen = 'menu';
+  if (!hiddenFirst) installer.event('appinstalled');
+  installer.context.document.hidden = true;
+  installer.event('visibilitychange');
+  if (hiddenFirst) {
+    await flush();
+    assert.equal(locks.held, true, 'An ordinary background tab keeps ownership');
+    installer.event('appinstalled');
+  }
+  await flush();
+  assert.equal(locks.held, false);
+  assert.equal(installer.context.screen, 'inactive');
+  assert.equal(installer.context.clearRunSave(), false, 'The installer is now read-only');
+  installer.event('pagehide');
+}
+const active = tab(locks);
+await flush();
+active.advance(90);
+active.context.screen = 'restoring';
+active.context.handOffToApp();
+assert.equal(active.context.screen, 'restoring', 'A download cannot outlive the save owner');
+active.context.screen = 'result';
+active.context.run.phase = 'failed';
+active.context.handOffToApp();
+assert.equal(active.context.screen, 'result', 'A pending score must be acknowledged first');
+active.context.run.phase = 'battle';
+active.context.screen = 'game';
+active.context.handOffToApp();
+await flush();
+assert.equal(locks.held, false);
+const app = tab(locks);
+await flush();
+assert.equal(Math.round(app.context.state()[0] * 60), 90, 'Transfer saved the latest frame');
+app.context.window.matchMedia = (query) => ({
+  matches: query.includes('display-mode: fullscreen'),
+});
+app.context.handOffToApp();
+await flush();
+assert.equal(locks.held, true, 'Another launcher must not displace an installed game');
+app.context.document.fullscreenElement = {};
+assert.equal(
+  app.context.inAppWindow(),
+  false,
+  'A fullscreen website can still give way to the app',
+);
+app.event('pagehide');
+await flush();
 console.log(
-  'Game ownership: one writer, final save before handoff, stale writes/deletes, retry, BFCache and failures pass.',
+  'Game ownership: one writer, installer lifecycle, final save before handoff, stale writes/deletes, retry, BFCache and failures pass.',
 );

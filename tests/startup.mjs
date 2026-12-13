@@ -5,7 +5,7 @@ import { mapAssets, helpAssets } from '../build/web/assets.mjs';
 
 const source = fs.readFileSync(process.argv[2] || 'web/game.mjs', 'utf8');
 const boot = source.slice(
-  source.indexOf('async function boot()'),
+  source.indexOf('function inAppWindow()'),
   source.indexOf('async function loadBattleImages('),
 );
 const flush = () => new Promise(setImmediate);

@@ -141,7 +141,7 @@ const bootContext = vm.createContext({
     assert.fail(`${title}: ${error}`);
   },
 });
-vm.runInContext(section('async function boot()', 'async function loadBattleImages('), bootContext);
+vm.runInContext(section('function inAppWindow()', 'async function loadBattleImages('), bootContext);
 const booted = bootContext.boot();
 await new Promise(setImmediate);
 assert.ok(

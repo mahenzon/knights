@@ -42,7 +42,7 @@ computer. Phone validation is covered by the [physical-device checks](DEVICE-TES
 | `npm run typecheck` | Check TypeScript without writing output |
 | `npm test` | Run Rust, Node/Wasm regressions with focused fixtures, and Python tests against the last build |
 | `npm run test:native` | Run optional exhaustive native replays against the last build; requires local research captures |
-| `npm run test:browser` | Check startup, save recovery and offline upgrades, then complete all three campaigns in headless Chrome |
+| `npm run test:browser` | Check install handoff, startup, save recovery and offline upgrades, then complete all three campaigns in headless Chrome |
 | `npm run test:campaign` | Complete every castle at all difficulties using one contact and only on-screen coordinates in Wasm |
 
 Build first with `npm run build`. The browser tests use temporary profiles and
@@ -51,6 +51,12 @@ default macOS location or `google-chrome` is unavailable on PATH. The runner
 disables speaker output. The update test simulates installed startup with
 `navigator.standalone` and exercises media playback with Chrome autoplay enabled.
 The accelerated campaign uses the game's muted mode.
+
+`node tests/browser/run.mjs handoff` runs the browser and installed game in two
+same-origin frames. It simulates the install prompt and standalone display mode.
+Chrome provides the actual Web Locks, BroadcastChannel and shared storage.
+The test covers a fresh install, a failed save followed by retry, closing a
+stale tab, cancelling a queued launch and waiting for an older client to close.
 
 To check a particular upgrade, pass an older built site as the last argument
 to `node tests/browser/run.mjs update path/to/previous/build/web`. Without it,
@@ -599,6 +605,21 @@ assets. An interrupted or failed restore keeps the checkpoint accessible.
 Other mode slots remain unchanged. Browser lifecycle autosave, paused restore
 and preservation through Options remain intentional platform adaptations.
 See the [native save lifecycle](../research/save-lifecycle-notes.md).
+
+### Moving play from a browser to the installed app
+
+The exclusive Web Lock protects all writes. An installed window that finds
+the lock busy asks the browser to pause and save via BroadcastChannel. No
+save data travels over the channel. The app reads storage only after the lock
+is granted. A failed write keeps the original game open for retry. A browser
+on the main menu also releases ownership when hidden after installation,
+since Android may suspend the tab before it can process messages.
+
+An ordinary second tab cannot interrupt a game. An installed game keeps
+ownership if a second installed window opens. When messaging is unavailable,
+the waiting app starts after the owner closes. Closing the waiting window
+cancels its lock request. Platforms with isolated app storage have separate
+save slots.
 
 
 ### Battlefield pointer contract and install icons

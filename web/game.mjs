@@ -1852,7 +1852,7 @@ function render() {
     });
     return;
   }
-  if (screen === 'loading' || screen === 'restoring') {
+  if (screen === 'loading' || screen === 'restoring' || screen === 'inactive') {
     image('menu_background.png', 0, 0, 480, 320);
     return;
   }
@@ -2313,6 +2313,16 @@ window.addEventListener('online', () => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void checkUpdates?.();
 });
+function inAppWindow() {
+  return (
+    Boolean(navigator.standalone) ||
+    window.matchMedia(
+      '(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)',
+    ).matches ||
+    // The website's fullscreen button also changes the display-mode media query.
+    (window.matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement)
+  );
+}
 async function boot() {
   prepareAudio('menu');
   try {
@@ -2340,9 +2350,7 @@ async function boot() {
     );
     imageLoader = new ImageLoader(data.art, assets, decodeImage);
     glyphs = parseFont(font);
-    const installed =
-      Boolean(navigator.standalone) ||
-      window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+    const installed = inAppWindow();
     preparingOffline = installed;
     if (installed) {
       show(
@@ -2474,7 +2482,100 @@ if (new URLSearchParams(location.search).get('perf') === '1') {
 let saveSession = false,
   sessionRequested = false,
   sessionEnded = false,
-  releaseSaveSession;
+  releaseSaveSession,
+  waitingForSave,
+  handoffTimer,
+  saveChannel;
+try {
+  saveChannel = new BroadcastChannel(SAVE_KEY);
+} catch {
+  // Without messaging, the app still starts as soon as the other window closes.
+}
+function endSession() {
+  if (sessionEnded) return;
+  saveSession = false;
+  sessionEnded = true;
+  clearTimeout(handoffTimer);
+  waitingForSave?.abort();
+  saveChannel?.close();
+  releaseSaveSession?.();
+}
+function handOffToApp() {
+  if (!saveSession || inAppWindow()) return;
+  // Never leave an asynchronous screen transition or an unrecorded final score behind.
+  if (
+    screen === 'loading' ||
+    screen === 'restoring' ||
+    run?.phase === 'failed' ||
+    (run?.phase === 'battle' && state()[3699] === 2)
+  )
+    return;
+  const saved = screen === 'game' ? pause() : save();
+  if (saved === false || storageIssues.size) {
+    saveChannel?.postMessage('save-failed');
+    return;
+  }
+  stopAudio();
+  hidePanels();
+  screen = 'inactive';
+  endSession();
+  render();
+  show('Continue in the app', 'You can close this tab. To play here again, close the app first.', [
+    ['Play in browser', () => location.reload()],
+  ]);
+}
+// Android can freeze the installer tab before the newly opened app can message it.
+let justInstalled = false;
+function leaveInstaller() {
+  if (!justInstalled || !document.hidden || screen === 'loading') return;
+  justInstalled = false;
+  if (screen === 'menu') handOffToApp();
+}
+window.addEventListener('appinstalled', () => {
+  justInstalled = true;
+  leaveInstaller();
+});
+document.addEventListener('visibilitychange', leaveInstaller);
+
+function requestHandoff() {
+  if (!waitingForSave || sessionEnded) return;
+  clearTimeout(handoffTimer);
+  show('Opening your game…', 'Waiting for your progress to be saved.');
+  saveChannel?.postMessage('open-in-app');
+  handoffTimer = setTimeout(() => {
+    show(
+      'Check your other window',
+      'Finish any prompts, then try again. If you close the other game window, play will move here automatically.',
+      [['Try again', requestHandoff]],
+    );
+  }, 2000);
+}
+function playWithSave() {
+  clearTimeout(handoffTimer);
+  waitingForSave = undefined;
+  if (sessionEnded) return;
+  saveSession = true;
+  try {
+    settings = readSettings(localStorage.getItem(SETTINGS_KEY));
+    currentDifficulty = settings.difficulty;
+    best = Number(localStorage.getItem('knights-best') || 0);
+  } catch {}
+  powerLabel();
+  return new Promise((resolve) => {
+    releaseSaveSession = resolve;
+    const started = boot()
+      .then(leaveInstaller)
+      .catch(() => {
+        show('Could not load the game', 'Reload this tab to try again.', [
+          ['Try again', () => location.reload()],
+        ]);
+      });
+    if (saveChannel)
+      saveChannel.onmessage = ({ data }) => {
+        if (data === 'open-in-app') void started.then(handOffToApp);
+      };
+  });
+}
 async function startSession() {
   if (sessionRequested || sessionEnded) return;
   if (!navigator.locks) {
@@ -2486,31 +2587,33 @@ async function startSession() {
   }
   sessionRequested = true;
   try {
-    await navigator.locks.request(SAVE_KEY, { ifAvailable: true }, async (lock) => {
+    await navigator.locks.request(SAVE_KEY, { ifAvailable: true }, (lock) => {
       if (sessionEnded) return;
-      if (!lock) {
+      if (lock) return playWithSave();
+      if (!inAppWindow()) {
         show('Game already open', 'Close Knights Onrush in your other tab or window, then retry.', [
           ['Try again', () => location.reload()],
         ]);
         return;
       }
-      saveSession = true;
-      try {
-        settings = readSettings(localStorage.getItem(SETTINGS_KEY));
-        currentDifficulty = settings.difficulty;
-        best = Number(localStorage.getItem('knights-best') || 0);
-      } catch {}
-      powerLabel();
-      await new Promise((resolve) => {
-        releaseSaveSession = resolve;
-        boot().catch(() => {
-          show('Could not load the game', 'Reload this tab to try again.', [
-            ['Try again', () => location.reload()],
-          ]);
-        });
-      });
+      // Messages are advisory. Only the Web Lock grant permits a new writer.
+      waitingForSave = new AbortController();
+      if (saveChannel)
+        saveChannel.onmessage = ({ data }) => {
+          if (data !== 'save-failed' || !waitingForSave) return;
+          clearTimeout(handoffTimer);
+          show(
+            'Keep your browser open',
+            'Your game couldn’t save. Check your browser’s storage and free space, then try again.',
+            [['Try again', requestHandoff]],
+          );
+        };
+      requestHandoff();
+      return navigator.locks.request(SAVE_KEY, { signal: waitingForSave.signal }, playWithSave);
     });
   } catch {
+    clearTimeout(handoffTimer);
+    if (sessionEnded) return;
     show('Could not protect your save', 'Close other game windows, then retry.', [
       ['Try again', () => location.reload()],
     ]);
@@ -2521,11 +2624,7 @@ async function startSession() {
   }
 }
 // Release only after the earlier pagehide handler has saved the final checkpoint.
-window.addEventListener('pagehide', () => {
-  saveSession = false;
-  sessionEnded = true;
-  releaseSaveSession?.();
-});
+window.addEventListener('pagehide', endSession);
 window.addEventListener('pageshow', (event) => {
   // A restored page can contain an older run after another window owned the save.
   if (event.persisted) location.reload();
